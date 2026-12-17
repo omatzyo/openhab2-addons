@@ -141,6 +141,33 @@
 	</thing-type>
 
 	<!-- Sensor Thing -->
+	<thing-type id="armprofile">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="nvr"/>
+		</supported-bridge-type-refs>
+		<label>UniFi Protect Alarm Profile</label>
+		<description>External Alarm Security profile on a Protect NVR</description>
+		<channels>
+			<channel id="state" typeId="armprofile-state"/>
+			<channel id="armed" typeId="armprofile-armed"/>
+			<channel id="linked-alarms" typeId="armprofile-linked-alarms"/>
+			<channel id="has-pin" typeId="armprofile-has-pin"/>
+			<channel id="transition-due" typeId="armprofile-transition-due"/>
+		</channels>
+		<representation-property>deviceId</representation-property>
+		<config-description>
+			<parameter name="deviceId" type="text" required="true">
+				<label>Profile ID</label>
+				<description>External alarm profile identifier reported by Protect</description>
+			</parameter>
+			<parameter name="allowCommands" type="boolean" required="false">
+				<label>Allow Alarm Commands</label>
+				<description>Allow linked items to arm and disarm this profile. Enable only on an access-controlled system.</description>
+				<default>false</default>
+			</parameter>
+		</config-description>
+	</thing-type>
+
 	<thing-type id="sensor">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="nvr"/>

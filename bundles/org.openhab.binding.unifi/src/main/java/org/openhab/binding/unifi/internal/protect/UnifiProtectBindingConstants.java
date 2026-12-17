@@ -30,6 +30,7 @@ public class UnifiProtectBindingConstants {
     public static final long WEBSOCKET_IDLE_TIMEOUT_MS = 150_000L;
 
     // List of all Thing Type UIDs (canonical unifi:* used for discovery and new things)
+    public static final ThingTypeUID THING_TYPE_ARM_PROFILE = new ThingTypeUID(BINDING_ID, "armprofile");
     public static final ThingTypeUID THING_TYPE_NVR = new ThingTypeUID(BINDING_ID, "nvr");
     public static final ThingTypeUID THING_TYPE_CAMERA = new ThingTypeUID(BINDING_ID, "camera");
     public static final ThingTypeUID THING_TYPE_LIGHT = new ThingTypeUID(BINDING_ID, "light");
@@ -39,6 +40,7 @@ public class UnifiProtectBindingConstants {
 
     // Legacy Thing Type UIDs (pre-merge unifiprotect:* binding ID, kept so existing things keep working)
     public static final String LEGACY_BINDING_ID = "unifiprotect";
+    public static final ThingTypeUID THING_TYPE_ARM_PROFILE_LEGACY = new ThingTypeUID(LEGACY_BINDING_ID, "armprofile");
     public static final ThingTypeUID THING_TYPE_NVR_LEGACY = new ThingTypeUID(LEGACY_BINDING_ID, "nvr");
     public static final ThingTypeUID THING_TYPE_CAMERA_LEGACY = new ThingTypeUID(LEGACY_BINDING_ID, "camera");
     public static final ThingTypeUID THING_TYPE_LIGHT_LEGACY = new ThingTypeUID(LEGACY_BINDING_ID, "light");

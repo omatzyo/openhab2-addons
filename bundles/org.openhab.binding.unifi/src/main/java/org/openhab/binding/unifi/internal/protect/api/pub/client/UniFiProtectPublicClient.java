@@ -20,10 +20,12 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -55,6 +57,7 @@ import org.openhab.binding.unifi.internal.protect.api.pub.dto.AssetFileType;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.Camera;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.ChannelQuality;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.Chime;
+import org.openhab.binding.unifi.internal.protect.api.pub.dto.ExternalArmProfile;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.FileSchema;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.GenericError;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.Light;
@@ -82,6 +85,7 @@ import com.google.gson.reflect.TypeToken;
  * Client for the UniFi Protect Integration API.
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Joseph Matz - External alarm profile support
  */
 @NonNullByDefault
 public class UniFiProtectPublicClient implements Closeable {
@@ -298,6 +302,55 @@ public class UniFiProtectPublicClient implements Closeable {
         ensure2xx(resp);
         return parseJson(resp, new TypeToken<List<Sensor>>() {
         }.getType());
+    }
+
+    public List<ExternalArmProfile> listExternalArmProfiles() throws IOException {
+        ExternalArmProfile[] profiles = requestExternalArmProfiles(HttpMethod.GET, "", ExternalArmProfile[].class);
+        if (Arrays.stream(profiles).anyMatch(Objects::isNull)
+                || Arrays.stream(profiles).map(ExternalArmProfile::id).distinct().count() != profiles.length) {
+            throw new IOException("Invalid Protect arm profile list");
+        }
+        return List.of(profiles);
+    }
+
+    public ExternalArmProfile getExternalArmProfile(String id) throws IOException {
+        return externalArmProfile(HttpMethod.GET, id, "");
+    }
+
+    /**
+     * Returns the state reported by Protect, which may still be ARMING during an exit delay.
+     */
+    public ExternalArmProfile armExternalArmProfile(String id) throws IOException {
+        return externalArmProfile(HttpMethod.POST, id, "/actions/arm");
+    }
+
+    public ExternalArmProfile disarmExternalArmProfile(String id) throws IOException {
+        return externalArmProfile(HttpMethod.POST, id, "/actions/disarm");
+    }
+
+    private ExternalArmProfile externalArmProfile(HttpMethod method, String id, String action) throws IOException {
+        if (!id.matches("[A-Za-z0-9_-]+")) {
+            throw new IllegalArgumentException("Invalid Protect arm profile ID");
+        }
+        ExternalArmProfile profile = requestExternalArmProfiles(method, "/" + id + action, ExternalArmProfile.class);
+        if (!id.equals(profile.id())) {
+            throw new IOException("Unexpected Protect arm profile ID");
+        }
+        return profile;
+    }
+
+    private <T> T requestExternalArmProfiles(HttpMethod method, String suffix, Class<T> type) throws IOException {
+        Request request = newRequest(method, "/v1/external/arm-profiles" + suffix).followRedirects(false);
+        ContentResponse response = sendJson(request, null);
+        // Alarm responses and error bodies may include sensitive site details. Keep them out of trace logs.
+        if (response.getStatus() != 200) {
+            throw new IOException("Protect arm profile request failed: HTTP " + response.getStatus());
+        }
+        try {
+            return Objects.requireNonNull(gson.fromJson(response.getContentAsString(), type));
+        } catch (RuntimeException e) {
+            throw new IOException("Invalid Protect arm profile response");
+        }
     }
 
     public Nvr getNvr() throws IOException {

@@ -18,6 +18,7 @@ import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectArmProfileHandler;
 import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectCameraHandler;
 import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectChimeHandler;
 import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectDoorlockHandler;
@@ -45,10 +46,10 @@ import org.osgi.service.component.annotations.Reference;
 @Component(configurationPid = "binding.unifiprotect", service = ThingHandlerFactory.class)
 public class UnifiProtectHandlerFactory extends BaseThingHandlerFactory {
 
-    private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_NVR, THING_TYPE_CAMERA,
-            THING_TYPE_LIGHT, THING_TYPE_SENSOR, THING_TYPE_DOORLOCK, THING_TYPE_CHIME, THING_TYPE_NVR_LEGACY,
-            THING_TYPE_CAMERA_LEGACY, THING_TYPE_LIGHT_LEGACY, THING_TYPE_SENSOR_LEGACY, THING_TYPE_DOORLOCK_LEGACY,
-            THING_TYPE_CHIME_LEGACY);
+    private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_ARM_PROFILE,
+            THING_TYPE_ARM_PROFILE_LEGACY, THING_TYPE_NVR, THING_TYPE_CAMERA, THING_TYPE_LIGHT, THING_TYPE_SENSOR,
+            THING_TYPE_DOORLOCK, THING_TYPE_CHIME, THING_TYPE_NVR_LEGACY, THING_TYPE_CAMERA_LEGACY,
+            THING_TYPE_LIGHT_LEGACY, THING_TYPE_SENSOR_LEGACY, THING_TYPE_DOORLOCK_LEGACY, THING_TYPE_CHIME_LEGACY);
     private final TranslationService translationService;
     private final ThingTypeRegistry thingTypeRegistry;
     private UnifiMediaService media;
@@ -71,6 +72,8 @@ public class UnifiProtectHandlerFactory extends BaseThingHandlerFactory {
         // Dispatch on the thing-type id so one handler serves both the canonical unifi:*
         // and the legacy unifiprotect:* binding IDs.
         switch (thing.getThingTypeUID().getId()) {
+            case "armprofile":
+                return new UnifiProtectArmProfileHandler(thing);
             case "nvr":
                 return new UnifiProtectNVRHandler(thing, thingTypeRegistry);
             case "camera":

@@ -1,0 +1,143 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.unifi.internal.protect.api.pub.client;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.io.IOException;
+import java.net.URI;
+import java.util.List;
+import java.util.concurrent.ScheduledExecutorService;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.api.ContentResponse;
+import org.eclipse.jetty.client.api.Request;
+import org.eclipse.jetty.http.HttpMethod;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.openhab.binding.unifi.internal.protect.api.pub.dto.ExternalArmProfile;
+import org.openhab.binding.unifi.internal.protect.api.pub.dto.ExternalArmProfile.State;
+
+import com.google.gson.Gson;
+
+/**
+ * Contract tests for the public Protect alarm profile endpoints, with no live HTTP transport.
+ *
+ * @author Joseph Matz - Initial contribution
+ */
+@NonNullByDefault
+@Timeout(15)
+class ExternalArmProfileTest {
+    private static final String URL = "https://protect.invalid:443/proxy/protect/integration/v1/external/arm-profiles";
+    private static final String PROFILE = """
+            {"id":"profile-1","title":"Stay","alarm_ids":["a1"],"state":"disarmed","has_pin":false}
+            """;
+    private final Request request = mock(Request.class, RETURNS_SELF);
+    private final ContentResponse response = mock(ContentResponse.class);
+
+    @FunctionalInterface
+    private interface Check {
+        void run(UniFiProtectPublicClient api, HttpClient http) throws Exception;
+    }
+
+    private void withClient(Check check) throws Exception {
+        HttpClient shared = mock(HttpClient.class);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+        when(shared.newRequest(any(URI.class))).thenReturn(request);
+        try (var sockets = mockConstruction(WebSocketClient.class);
+                var api = new UniFiProtectPublicClient(shared, "protect.invalid", 443, new Gson(), "dummy",
+                        mock(ScheduledExecutorService.class))) {
+            check.run(api, shared);
+        }
+    }
+
+    @Test
+    void listAndReadProfiles() throws Exception {
+        withClient((api, http) -> {
+            when(response.getContentAsString()).thenReturn("[" + PROFILE + "]", PROFILE);
+            ExternalArmProfile profile = api.listExternalArmProfiles().getFirst();
+            assertEquals(List.of("a1"), profile.alarmIds());
+            assertEquals(Boolean.FALSE, profile.hasPin());
+            assertEquals(State.DISARMED, profile.state());
+            assertEquals(profile, api.getExternalArmProfile("profile-1"));
+            verify(http).newRequest(URI.create(URL));
+            verify(http).newRequest(URI.create(URL + "/profile-1"));
+            verify(request, times(2)).method(HttpMethod.GET);
+        });
+    }
+
+    @Test
+    void actionsReturnObservedStateWithoutAssumingSuccess() throws Exception {
+        withClient((api, http) -> {
+            when(response.getContentAsString()).thenReturn(PROFILE.replace("disarmed", "arming"), PROFILE);
+            assertEquals(State.ARMING, api.armExternalArmProfile("profile-1").state());
+            assertEquals(State.DISARMED, api.disarmExternalArmProfile("profile-1").state());
+            verify(http).newRequest(URI.create(URL + "/profile-1/actions/arm"));
+            verify(http).newRequest(URI.create(URL + "/profile-1/actions/disarm"));
+            verify(request, times(2)).method(HttpMethod.POST);
+            verify(request, times(2)).followRedirects(false);
+            verify(request, times(2)).send();
+            verify(request, never()).content(any());
+        });
+    }
+
+    @Test
+    void preserveEntryDelayAndBreachStates() throws Exception {
+        withClient((api, http) -> {
+            when(response.getContentAsString()).thenReturn(PROFILE.replace("disarmed", "armed"),
+                    PROFILE.replace("disarmed", "breaching"), PROFILE.replace("disarmed", "breached"));
+            assertEquals(State.ARMED, api.getExternalArmProfile("profile-1").state());
+            assertEquals(State.BREACHING, api.getExternalArmProfile("profile-1").state());
+            assertEquals(State.BREACHED, api.getExternalArmProfile("profile-1").state());
+        });
+    }
+
+    @Test
+    void rejectInvalidProfilesAndWrongIdentity() throws Exception {
+        withClient((api, http) -> {
+            for (String body : List.of("null", "invalid", PROFILE.replace("disarmed", "unknown"),
+                    PROFILE.replace("alarm_ids", "missing"), PROFILE.replace("profile-1", "profile-2"))) {
+                when(response.getContentAsString()).thenReturn(body);
+                assertThrows(IOException.class, () -> api.getExternalArmProfile("profile-1"));
+            }
+            when(response.getContentAsString()).thenReturn("[" + PROFILE + "," + PROFILE + "]", "[null]");
+            assertThrows(IOException.class, api::listExternalArmProfiles);
+            assertThrows(IOException.class, api::listExternalArmProfiles);
+        });
+    }
+
+    @Test
+    void rejectUnsafeIdsBeforeSending() throws Exception {
+        withClient((api, http) -> {
+            for (String id : List.of("", "../other", "%2f", "one?x=two", "one#two")) {
+                assertThrows(IllegalArgumentException.class, () -> api.disarmExternalArmProfile(id));
+            }
+            verify(request, never()).send();
+        });
+    }
+
+    @Test
+    void failedCommandIsNeitherRetriedNorLoggedWithBody() throws Exception {
+        withClient((api, http) -> {
+            when(response.getStatus()).thenReturn(400);
+            IOException failure = assertThrows(IOException.class, () -> api.armExternalArmProfile("profile-1"));
+            assertEquals("Protect arm profile request failed: HTTP 400", failure.getMessage());
+            verify(response, never()).getContentAsString();
+            verify(request).send();
+        });
+    }
+}

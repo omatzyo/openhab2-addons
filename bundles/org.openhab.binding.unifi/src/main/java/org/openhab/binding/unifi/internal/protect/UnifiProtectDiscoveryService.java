@@ -50,9 +50,10 @@ public class UnifiProtectDiscoveryService extends AbstractThingHandlerDiscoveryS
 
     public UnifiProtectDiscoveryService() {
         super(UnifiProtectNVRHandler.class,
-                Set.of(THING_TYPE_CAMERA, THING_TYPE_LIGHT, THING_TYPE_SENSOR, THING_TYPE_DOORLOCK, THING_TYPE_CHIME,
-                        THING_TYPE_CAMERA_LEGACY, THING_TYPE_LIGHT_LEGACY, THING_TYPE_SENSOR_LEGACY,
-                        THING_TYPE_DOORLOCK_LEGACY, THING_TYPE_CHIME_LEGACY),
+                Set.of(THING_TYPE_ARM_PROFILE, THING_TYPE_ARM_PROFILE_LEGACY, THING_TYPE_CAMERA, THING_TYPE_LIGHT,
+                        THING_TYPE_SENSOR, THING_TYPE_DOORLOCK, THING_TYPE_CHIME, THING_TYPE_CAMERA_LEGACY,
+                        THING_TYPE_LIGHT_LEGACY, THING_TYPE_SENSOR_LEGACY, THING_TYPE_DOORLOCK_LEGACY,
+                        THING_TYPE_CHIME_LEGACY),
                 30, false);
     }
 
@@ -100,6 +101,14 @@ public class UnifiProtectDiscoveryService extends AbstractThingHandlerDiscoveryS
             });
         } catch (Exception e) {
             logger.trace("Discovery scan failed", e);
+        }
+        // External Alarm Security profiles are an optional public API capability.
+        try {
+            for (var profile : client.getPublicClient().listExternalArmProfiles()) {
+                discoverDevice(profile.id(), profile.title(), null, THING_TYPE_ARM_PROFILE, "Alarm Profile");
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            logger.debug("External alarm profile discovery unavailable");
         }
     }
 

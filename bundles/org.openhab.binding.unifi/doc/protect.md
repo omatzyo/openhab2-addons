@@ -410,6 +410,29 @@ Trigger channels (for rules):
 | water-leak         | `door`, `window`, `garage`, `leak`, `none` | Water leak detected  |
 | tamper             | none                                       | Tampering detected   |
 
+### Alarm Security profiles
+
+Scan the NVR for an `armprofile` Thing per external profile.
+This requires an NVR using the external alarm manager and API access to its profiles.
+Each Thing is identified by the profile ID in `deviceId` and refreshes every ten seconds.
+Local alarm manager modes use a different API.
+
+| Channel | Item type | Meaning |
+| --- | --- | --- |
+| state | String | DISARMED, ARMING (exit delay), ARMED, BREACHING (entry delay) or BREACHED |
+| armed | Switch | OFF when disarmed, undefined during exit delay and ON while armed, entering or breached |
+| linked-alarms | Number | Alarm links reported by this profile |
+| has-pin | Switch | Whether a PIN is configured |
+| transition-due | String | Optional timestamp for a pending transition |
+
+Commands are disabled by default.
+Set `allowCommands=true` only if all clients with item access are trusted to disarm the site.
+The armed channel accepts ON and OFF, reads the profile back and never replays failed actions.
+Profiles with a PIN or an unknown PIN setting are read-only.
+Another active profile prevents switching profiles and an empty profile cannot be armed.
+Protect determines how open triggers are treated.
+The public API does not report a per-trigger bypass list.
+
 ## Real-time Media
 
 If enabled in the binding configuration, openHAB will proxy live media using WebRTC which is compatible with the MainUI video widget.

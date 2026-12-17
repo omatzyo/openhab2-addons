@@ -1827,4 +1827,39 @@
 		<state readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="armprofile-state">
+		<item-type>String</item-type>
+		<label>Profile State</label>
+		<description>Reported alarm state, including entry and exit delays</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="armprofile-armed">
+		<item-type>Switch</item-type>
+		<label>Armed</label>
+		<description>Reported armed state. Commands require explicit opt-in.</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="armprofile-linked-alarms">
+		<item-type>Number</item-type>
+		<label>Linked Alarms</label>
+		<description>Number of alarm links in the profile</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="armprofile-has-pin">
+		<item-type>Switch</item-type>
+		<label>PIN Configured</label>
+		<description>Whether a PIN is configured for the profile</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="armprofile-transition-due">
+		<item-type>String</item-type>
+		<label>Transition Due</label>
+		<description>Timestamp provided by Protect for the next state transition</description>
+		<state readOnly="true"/>
+	</channel-type>
+
 </thing:thing-descriptions>
