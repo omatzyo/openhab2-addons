@@ -414,7 +414,9 @@ Trigger channels (for rules):
 
 Scan the NVR for an `armprofile` Thing per external profile.
 This requires an NVR using the external alarm manager and API access to its profiles.
-Each Thing is identified by the profile ID in `deviceId` and refreshes every ten seconds.
+Each Thing is identified by the profile ID in `deviceId` and polls every three seconds.
+Profile Things on the same NVR share scheduled reads for up to 1.5 seconds.
+Explicit refreshes, pre-command checks and command readbacks always query Protect directly.
 Local alarm manager modes use a different API.
 
 | Channel | Item type | Meaning |

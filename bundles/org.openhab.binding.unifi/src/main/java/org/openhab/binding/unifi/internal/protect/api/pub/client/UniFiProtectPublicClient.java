@@ -32,6 +32,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -96,6 +97,7 @@ public class UniFiProtectPublicClient implements Closeable {
     private final URI baseUri;
     private final Map<String, String> defaultHeaders;
     private final ScheduledExecutorService executorService;
+    private final AtomicReference<@Nullable ProfilePoll> profilePoll = new AtomicReference<>();
     // Simple request throttle: max 7 requests per 1 second
     private static final int MAX_REQUESTS_PER_SECOND = 7;
     private static final long THROTTLE_WINDOW_NS = TimeUnit.SECONDS.toNanos(1);
@@ -121,6 +123,7 @@ public class UniFiProtectPublicClient implements Closeable {
 
     @Override
     public void close() throws IOException {
+        profilePoll.set(null);
         logger.debug("Closing UniFiProtectApiClient");
         try {
             wsClient.stop();
@@ -313,6 +316,50 @@ public class UniFiProtectPublicClient implements Closeable {
         return List.of(profiles);
     }
 
+    private record ProfilePoll(long started, CompletableFuture<List<ExternalArmProfile>> result) {
+    }
+
+    /**
+     * Shares one read across profile Things on this NVR. Only scheduled polls may use this snapshot.
+     * Commands, explicit refreshes and command confirmation always contact Protect directly.
+     */
+    public ExternalArmProfile pollExternalArmProfile(String id) throws IOException {
+        ProfilePoll poll;
+        while (true) {
+            ProfilePoll current = profilePoll.get();
+            long now = System.nanoTime();
+            if (current != null && now - current.started() < TimeUnit.MILLISECONDS.toNanos(1500)) {
+                poll = current;
+                break;
+            }
+            ProfilePoll next = new ProfilePoll(now, new CompletableFuture<>());
+            if (profilePoll.compareAndSet(current, next)) {
+                poll = next;
+                try {
+                    poll.result().complete(listExternalArmProfiles());
+                } catch (IOException | RuntimeException e) {
+                    profilePoll.compareAndSet(poll, null);
+                    poll.result().completeExceptionally(e);
+                    throw e;
+                }
+                break;
+            }
+        }
+        try {
+            List<ExternalArmProfile> profiles = poll.result().get(5, TimeUnit.SECONDS);
+            if (!poll.equals(profilePoll.get())) {
+                throw new IOException("Superseded Protect arm profile poll");
+            }
+            return profiles.stream().filter(profile -> id.equals(profile.id())).findFirst()
+                    .orElseThrow(() -> new IOException("Missing Protect arm profile"));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted Protect arm profile poll", e);
+        } catch (ExecutionException | TimeoutException e) {
+            throw new IOException("Failed Protect arm profile poll", e);
+        }
+    }
+
     public ExternalArmProfile getExternalArmProfile(String id) throws IOException {
         return externalArmProfile(HttpMethod.GET, id, "");
     }
@@ -332,7 +379,12 @@ public class UniFiProtectPublicClient implements Closeable {
         if (!id.matches("[A-Za-z0-9_-]+")) {
             throw new IllegalArgumentException("Invalid Protect arm profile ID");
         }
-        ExternalArmProfile profile = requestExternalArmProfiles(method, "/" + id + action, ExternalArmProfile.class);
+        ExternalArmProfile profile;
+        try {
+            profile = requestExternalArmProfiles(method, "/" + id + action, ExternalArmProfile.class);
+        } finally {
+            profilePoll.set(null);
+        }
         if (!id.equals(profile.id())) {
             throw new IOException("Unexpected Protect arm profile ID");
         }

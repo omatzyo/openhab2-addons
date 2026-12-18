@@ -66,6 +66,62 @@ class ExternalArmProfileTest {
     }
 
     @Test
+    void scheduledPollsShareOneListAndRequireTheRequestedProfile() throws Exception {
+        withClient((api, http) -> {
+            String other = PROFILE.replace("profile-1", "profile-2").replace("disarmed", "armed");
+            when(response.getContentAsString()).thenReturn("[" + PROFILE + "," + other + "]");
+            assertEquals(State.DISARMED, api.pollExternalArmProfile("profile-1").state());
+            assertEquals(State.ARMED, api.pollExternalArmProfile("profile-2").state());
+            assertThrows(IOException.class, () -> api.pollExternalArmProfile("unknown"));
+            verify(request, times(1)).send();
+            verify(http).newRequest(URI.create(URL));
+        });
+    }
+
+    @Test
+    void failedReadIsNotReusedAndExplicitRequestsBypassPoll() throws Exception {
+        withClient((api, http) -> {
+            String armed = PROFILE.replace("disarmed", "armed");
+            when(response.getContentAsString()).thenReturn("null", "[" + PROFILE + "]", "[" + armed + "]", armed,
+                    "[" + armed + "]", PROFILE, "[" + PROFILE + "]");
+            assertThrows(IOException.class, () -> api.pollExternalArmProfile("profile-1"));
+            assertEquals(State.DISARMED, api.pollExternalArmProfile("profile-1").state());
+            assertEquals(State.ARMED, api.listExternalArmProfiles().getFirst().state());
+            assertEquals(State.ARMED, api.getExternalArmProfile("profile-1").state());
+            assertEquals(State.ARMED, api.pollExternalArmProfile("profile-1").state());
+            assertEquals(State.DISARMED, api.disarmExternalArmProfile("profile-1").state());
+            assertEquals(State.DISARMED, api.pollExternalArmProfile("profile-1").state());
+            verify(request, times(7)).send();
+        });
+    }
+
+    @Test
+    void failedCommandAlsoInvalidatesScheduledSnapshot() throws Exception {
+        withClient((api, http) -> {
+            when(response.getContentAsString()).thenReturn("[" + PROFILE + "]", "null",
+                    "[" + PROFILE.replace("disarmed", "arming") + "]");
+            api.pollExternalArmProfile("profile-1");
+            assertThrows(IOException.class, () -> api.armExternalArmProfile("profile-1"));
+            assertEquals(State.ARMING, api.pollExternalArmProfile("profile-1").state());
+            verify(request, times(3)).send();
+        });
+    }
+
+    @Test
+    void actionWhileListIsInFlightSupersedesOldResponse() throws Exception {
+        withClient((api, http) -> {
+            String armed = PROFILE.replace("disarmed", "armed");
+            when(response.getContentAsString()).thenAnswer(invocation -> {
+                assertEquals(State.ARMED, api.armExternalArmProfile("profile-1").state());
+                return "[" + PROFILE + "]";
+            }).thenReturn(armed, "[" + armed + "]");
+            assertThrows(IOException.class, () -> api.pollExternalArmProfile("profile-1"));
+            assertEquals(State.ARMED, api.pollExternalArmProfile("profile-1").state());
+            verify(request, times(3)).send();
+        });
+    }
+
+    @Test
     void listAndReadProfiles() throws Exception {
         withClient((api, http) -> {
             when(response.getContentAsString()).thenReturn("[" + PROFILE + "]", PROFILE);

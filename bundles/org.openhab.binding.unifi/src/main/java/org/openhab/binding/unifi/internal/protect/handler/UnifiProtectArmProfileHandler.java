@@ -69,7 +69,7 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
         running = true;
         updateStatus(ThingStatus.UNKNOWN);
         long token = generation;
-        job = scheduler.scheduleWithFixedDelay(() -> refresh(token, null), 0, 10, TimeUnit.SECONDS);
+        job = scheduler.scheduleWithFixedDelay(() -> refresh(token, null, true), 0, 3, TimeUnit.SECONDS);
     }
 
     private void stopPolling() {
@@ -109,13 +109,13 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
         }
         long token = generation;
         if (command == RefreshType.REFRESH) {
-            scheduler.execute(() -> refresh(token, null));
+            scheduler.execute(() -> refresh(token, null, false));
         } else if ("armed".equals(channel.getId()) && command instanceof OnOffType target
                 && Boolean.TRUE.equals(getConfig().get("allowCommands"))) {
             long start = System.nanoTime();
             scheduler.execute(() -> {
                 if (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(3)) {
-                    refresh(token, target);
+                    refresh(token, target, false);
                 }
             });
         }
@@ -133,7 +133,7 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
         return null;
     }
 
-    private void refresh(long token, @Nullable OnOffType target) {
+    private void refresh(long token, @Nullable OnOffType target, boolean scheduled) {
         if (!busy.compareAndSet(false, true)) {
             return;
         }
@@ -170,7 +170,8 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
                     }
                 }
             }
-            ExternalArmProfile profile = api.getExternalArmProfile(profileId);
+            ExternalArmProfile profile = scheduled ? api.pollExternalArmProfile(profileId)
+                    : api.getExternalArmProfile(profileId);
             synchronized (this) {
                 if (running && generation == token && api.equals(client())) {
                     publish(profile);
