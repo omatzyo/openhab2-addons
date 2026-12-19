@@ -15,7 +15,11 @@ package org.openhab.binding.venstarthermostat.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
+import java.net.URI;
+import java.util.Map;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.venstarthermostat.internal.dto.VenstarInfoData;
 import org.openhab.binding.venstarthermostat.internal.dto.VenstarSystemState;
@@ -33,6 +37,35 @@ class VenstarThermostatHandlerTest {
             "schedulepart":255,"away":0,"spacetemp":78.0,"heattemp":60.0,"cooltemp":69.0}""";
 
     private final VenstarThermostatHandler handler = new VenstarThermostatHandler(mock(Thing.class));
+
+    @Test
+    void omitsEmptyPin() {
+        Request request = handler.newPostRequest(URI.create("https://example.org/control"), Map.of("fan", "1"), "");
+        assertEquals("POST", request.getMethod());
+        assertEquals("fan=1", request.getURI().getQuery());
+    }
+
+    @Test
+    void includesScreenlockPinOnWrites() {
+        for (String path : new String[] { "/settings", "/control" }) {
+            URI uri = URI.create("https://example.org" + path);
+            Request request = handler.newPostRequest(uri, Map.of("mode", "1"), "0123");
+            assertEquals("mode=1&pin=0123", request.getURI().getQuery());
+            assertFalse(request.isFollowRedirects());
+        }
+    }
+
+    @Test
+    void rejectsInvalidOrInsecurePin() {
+        URI uri = URI.create("https://example.org/control");
+        for (String pin : new String[] { "123", "12345", "123a", "1&x=2" }) {
+            Exception e = assertThrows(IllegalArgumentException.class,
+                    () -> handler.newPostRequest(uri, Map.of(), pin));
+            assertFalse(e.toString().contains(pin));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> handler.newPostRequest(URI.create("http://example.org/control"), Map.of(), "0123"));
+    }
 
     @Test
     void parsesCompleteReply() throws Exception {

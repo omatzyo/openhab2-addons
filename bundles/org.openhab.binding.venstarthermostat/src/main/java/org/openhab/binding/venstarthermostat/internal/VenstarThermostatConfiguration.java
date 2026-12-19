@@ -23,6 +23,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 public class VenstarThermostatConfiguration {
     public String username = "";
     public String password = "";
+    public String pin = "";
     public String url = "";
     public Integer refresh = 30;
 }

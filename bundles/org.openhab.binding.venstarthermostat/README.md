@@ -36,8 +36,14 @@ After adding the Inbox item, enter the username and password from the physical t
 |-----------|-------------------------------------------------------------------------------|----------|
 | username  | The username set on the thermostat's configuration screen (typically 'admin') | yes      |
 | password  | The password set on the thermostat's configuration screen                     | yes      |
+| pin       | Four-digit Auto Screenlock passcode, including any leading zeros             | no       |
 | url       | URL of the thermostat in the format `https://host`                            | yes      |
 | refresh   | The frequency at which the binding will poll for update information (seconds) | no       |
+
+Set the passcode on the thermostat under Security → Auto Screenlock.
+Enter the same PIN as text in the Thing configuration, or leave it empty if screen locking is disabled.
+The binding sends the PIN only for control and settings changes over HTTPS.
+The thermostat requires the PIN in the request URL, so protect configuration backups and avoid HTTP wire logging.
 
 ### Channels
 

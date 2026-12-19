@@ -285,7 +285,12 @@ public class VenstarThermostatHandler extends ConfigStatusThingHandler {
         stopUpdateTasks();
         VenstarThermostatConfiguration config = getConfigAs(VenstarThermostatConfiguration.class);
         try {
-            baseURL = URI.create(config.url);
+            URI uri = URI.create(config.url);
+            if (!validPin(config.pin, uri)) {
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Screenlock requires a four-digit PIN and HTTPS");
+                return;
+            }
+            baseURL = uri;
             if (!httpClient.isStarted()) {
                 httpClient.start();
             }
@@ -474,19 +479,26 @@ public class VenstarThermostatHandler extends ConfigStatusThingHandler {
      * @return VenstarResponse object or null if there was an error
      */
     private @Nullable VenstarResponse updateThermostat(String path, Map<String, String> params) {
+        String pin = getConfigAs(VenstarThermostatConfiguration.class).pin;
         try {
-            String result = postData(path, params);
+            String result = postData(path, params, pin);
             VenstarResponse res = gson.fromJson(result, VenstarResponse.class);
             if (res != null && res.isSuccess()) {
                 return res;
             } else {
                 String reason = res == null ? "invalid response" : res.getReason();
+                if (!pin.isEmpty()) {
+                    reason = "Thermostat rejected update. Check the screenlock PIN and requested settings.";
+                }
                 log.debug("Failed to update thermostat: {}", reason);
                 goOffline(ThingStatusDetail.COMMUNICATION_ERROR, reason);
             }
         } catch (VenstarCommunicationException | JsonParseException e) {
-            log.debug("Unable to fetch info data", e);
-            String message = e.getMessage();
+            // Jetty exceptions can include the request URI and its PIN.
+            if (pin.isEmpty()) {
+                log.debug("Unable to update thermostat", e);
+            }
+            String message = pin.isEmpty() ? e.getMessage() : "Failed to update thermostat with screenlock enabled";
             goOffline(ThingStatusDetail.COMMUNICATION_ERROR, message != null ? message : "");
         } catch (VenstarAuthenticationException e) {
             goOffline(ThingStatusDetail.CONFIGURATION_ERROR, "Authorization Failed");
@@ -640,21 +652,33 @@ public class VenstarThermostatHandler extends ConfigStatusThingHandler {
         }
     }
 
-    private String postData(String path, Map<String, String> params)
-            throws VenstarAuthenticationException, VenstarCommunicationException {
-        try {
-            URL postURL = baseURL.resolve(path).toURL();
-            Request request = httpClient.newRequest(postURL.toURI()).timeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                    .method(HttpMethod.POST);
-            params.forEach(request::param);
-            return sendRequest(request);
-        } catch (MalformedURLException | URISyntaxException e) {
-            throw new VenstarCommunicationException(e);
+    private static boolean validPin(String pin, URI uri) {
+        return pin.isEmpty() || ("https".equalsIgnoreCase(uri.getScheme()) && pin.matches("[0-9]{4}"));
+    }
+
+    Request newPostRequest(URI uri, Map<String, String> params, String pin) {
+        if (!validPin(pin, uri)) {
+            throw new IllegalArgumentException("Screenlock requires a four-digit PIN and HTTPS");
         }
+        Request request = httpClient.newRequest(uri).timeout(TIMEOUT_SECONDS, TimeUnit.SECONDS).method(HttpMethod.POST);
+        params.forEach(request::param);
+        if (!pin.isEmpty()) {
+            request.followRedirects(false).param("pin", pin);
+        }
+        return request;
+    }
+
+    private String postData(String path, Map<String, String> params, String pin)
+            throws VenstarAuthenticationException, VenstarCommunicationException {
+        URI uri = baseURL;
+        if (uri == null) {
+            throw new VenstarCommunicationException("Thermostat is not connected");
+        }
+        return sendRequest(newPostRequest(uri.resolve(path), params, pin));
     }
 
     private String sendRequest(Request request) throws VenstarAuthenticationException, VenstarCommunicationException {
-        log.trace("sendRequest: requesting {}", request.getURI());
+        log.trace("sendRequest: {} {}", request.getMethod(), request.getURI().getPath());
         try {
             ContentResponse response = request.send();
             log.trace("Response code {}", response.getStatus());
@@ -667,7 +691,6 @@ public class VenstarThermostatHandler extends ConfigStatusThingHandler {
                         "Error communicating with thermostat. Error Code: " + response.getStatus());
             }
             String content = response.getContentAsString();
-            log.trace("sendRequest: response {}", content);
             return content;
         } catch (InterruptedException | TimeoutException | ExecutionException e) {
             throw new VenstarCommunicationException(e);
