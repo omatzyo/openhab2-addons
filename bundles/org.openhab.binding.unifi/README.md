@@ -2,6 +2,7 @@
 children:
   - ["doc/network", "UniFi Network"]
   - ["doc/protect", "UniFi Protect"]
+  - ["doc/alarm", "UniFi Protect Alarm"]
   - ["doc/access", "UniFi Access"]
 ---
 
@@ -42,6 +43,7 @@ Each family has its own documentation:
 
 - [**UniFi Network**](doc/network.md) — wireless / wired clients, WLANs, PoE ports, access points, sites, vouchers.
 - [**UniFi Protect**](doc/protect.md) — cameras, floodlights, environmental sensors, doorbells, doorlocks, chimes.
+- [**UniFi Protect Alarm**](doc/alarm.md) — profiles, sensor coverage, camera events, monitoring, keypads, sirens and gateways.
 - [**UniFi Access**](doc/access.md) — doors, readers, door lock rules, emergency state, access events.
 
 ## Full Example
@@ -151,7 +153,3 @@ If you use `feature:install` or pin features in `runtime.cfg`, install `openhab-
 The `unifi:controller` bridge authenticates once against the console when it comes online and shares that session with every child thing attached to it.
 Protect and Access sub-bridges attached to the same controller bridge reuse the session directly — they never open their own login.
 If the session expires the bridge re-authenticates automatically, and sessions are cached across openHAB restarts so a reboot typically does not require a fresh login.
-
-### Alarm profile diagnostics
-
-Enable readCoverage on at least one external arm profile to resolve inclusion rules. The read-only sensor-count channel counts unique sensors. Separate entry-count, motion-count, glass-break-count and tamper-count channels can overlap. Unknown mappings invalidate coverage. Link alarm-feed-connected or last-breach to start one shared update subscription. Last breach is observational and does not control the alarm. Link monitoring-status for the optional console integration status. It does not confirm dispatch or individual alarm routing.
