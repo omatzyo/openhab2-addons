@@ -29,7 +29,11 @@ import org.openhab.binding.unifi.internal.protect.api.pub.dto.ExternalArmProfile
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
-import org.openhab.core.thing.*;
+import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
@@ -282,11 +286,19 @@ public class UnifiProtectAccessoryHandler extends BaseThingHandler {
         }
     }
 
+    synchronized void pressed(@Nullable String name) {
+        if (active && "fob".equals(getThing().getThingTypeUID().getId()) && name != null
+                && Set.of("function", "alarmHubButton", "arm", "disarm", "night", "panic", "left", "right", "input1",
+                        "input2", "main").contains(name))
+            triggerChannel("button", name);
+    }
+
     synchronized void observe(String type, @Nullable JsonObject row) {
         if (!active)
             return;
         if (row == null) {
-            getThing().getChannels().forEach(c -> updateState(c.getUID(), UnDefType.UNDEF));
+            getThing().getChannels().stream().filter(ch -> !"button".equals(ch.getUID().getId()))
+                    .forEach(c -> updateState(c.getUID(), UnDefType.UNDEF));
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
             return;
         }

@@ -1334,23 +1334,16 @@ public class UniFiProtectPrivateClient {
     }
 
     /** Read only the service state, without exposing credentials or account details to consumers. */
-    public CompletableFuture<String> getMonitoringStatus() {
-        return directApiRequest(HttpMethod.GET, "/api/integrations", null, com.google.gson.JsonArray.class)
-                .thenApply(entries -> {
-                    String status = "unknown";
-                    int found = 0;
-                    for (com.google.gson.JsonElement entry : entries) {
-                        if (entry.isJsonObject()) {
-                            com.google.gson.JsonObject row = entry.getAsJsonObject();
-                            if (row.has("vendor") && "noonlight".equals(row.get("vendor").getAsString())
-                                    && row.has("status")) {
-                                found++;
-                                status = row.get("status").getAsString();
-                            }
-                        }
-                    }
-                    return found == 1 && status.matches("[a-zA-Z_-]{1,32}") ? status : "unknown";
-                });
+    public CompletableFuture<com.google.gson.JsonArray> getMonitoringIntegrations() {
+        return directApiRequest(HttpMethod.GET, "/api/integrations", null, com.google.gson.JsonArray.class);
+    }
+
+    public CompletableFuture<com.google.gson.JsonArray> getMonitoringProfiles() {
+        return directApiRequest(HttpMethod.GET, "/api/v2/alarms/profiles", null, com.google.gson.JsonArray.class);
+    }
+
+    public CompletableFuture<com.google.gson.JsonArray> getPendingDispatches() {
+        return apiRequest(HttpMethod.GET, "dispatch/pending", null, com.google.gson.JsonArray.class);
     }
 
     /** Read one fixed security collection through the existing authenticated session. */

@@ -32,6 +32,8 @@ public enum EventType implements ApiValueEnum {
     SENSOR_TAMPER("sensorTamper"),
     @SerializedName("sensorBatteryLow")
     SENSOR_BATTERY_LOW("sensorBatteryLow"),
+    @SerializedName("sensorButtonPressed")
+    SENSOR_BUTTON_PRESSED("sensorButtonPressed"),
     @SerializedName("sensorAlarm")
     SENSOR_ALARM("sensorAlarm"),
     @SerializedName("sensorOpened")

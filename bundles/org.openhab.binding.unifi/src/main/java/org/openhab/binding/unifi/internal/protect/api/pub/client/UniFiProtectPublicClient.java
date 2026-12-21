@@ -366,6 +366,12 @@ public class UniFiProtectPublicClient implements Closeable {
         }.getType());
     }
 
+    public com.google.gson.JsonArray listFobs() throws IOException {
+        ContentResponse response = sendJson(newRequest(HttpMethod.GET, "/v1/fobs"), null);
+        ensure2xx(response);
+        return parseJson(response, com.google.gson.JsonArray.class);
+    }
+
     public List<ExternalArmProfile> listExternalArmProfiles() throws IOException {
         ExternalArmProfile[] profiles = requestExternalArmProfiles(HttpMethod.GET, "", ExternalArmProfile[].class);
         if (Arrays.stream(profiles).anyMatch(Objects::isNull)

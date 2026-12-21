@@ -41,8 +41,6 @@ import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
 
-import com.google.gson.JsonArray;
-
 /**
  * A single external Alarm Security profile. Only explicit commands can change the armed state.
  *
@@ -52,7 +50,12 @@ import com.google.gson.JsonArray;
 public class UnifiProtectArmProfileHandler extends BaseThingHandler {
     private static final List<String> CHANNELS = List.of("state", "armed", "linked-alarms", "has-pin", "transition-due",
             "title", "state-since", "entry-delay", "exit-delay", "arm-without-pin", "last-refresh",
-            "alarm-feed-connected", "last-breach", "monitoring-status");
+            "alarm-feed-connected", "last-breach");
+    private static final List<String> MONITORING = List.of("monitoring-status", "monitoring-mode", "monitoring-linked",
+            "monitoring-refresh", "dispatch-pending", "smoke-dispatch-count", "smoke-dispatch-delay",
+            "smoke-no-response", "co-dispatch-count", "co-dispatch-delay", "co-no-response");
+    private static final List<String> CAMERAS = List.of("paired-cameras", "paired-camera-count", "trigger-cameras",
+            "trigger-camera-count", "camera-zones", "camera-triggers");
     private final AtomicBoolean busy = new AtomicBoolean();
     private @Nullable ScheduledFuture<?> job;
     private long generation;
@@ -226,6 +229,7 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
     }
 
     private void noCoverage() {
+        CAMERAS.forEach(k -> updateState(k, UnDefType.UNDEF));
         validUntil = 0;
         updateState("sensor-count", UnDefType.UNDEF);
         for (var kind : List.of("entry", "motion", "glass-break", "tamper")) {
@@ -243,30 +247,34 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
     }
 
     boolean readsMonitoring() {
-        return isLinked("monitoring-status");
+        return MONITORING.stream().anyMatch(this::isLinked);
     }
 
-    synchronized void monitoring(@Nullable String value) {
-        if (running && readsMonitoring()) {
-            updateState("monitoring-status",
-                    value == null || "unknown".equals(value) ? UnDefType.UNDEF : new StringType(value));
-        }
+    synchronized void monitoring(ProtectAlarmDiagnostics.Snapshot snapshot) {
+        if (!running)
+            return;
+        var values = getThing().getStatus() == ThingStatus.ONLINE
+                ? snapshot.states(String.valueOf(getConfig().get(DEVICE_ID)))
+                : java.util.Map.<String, org.openhab.core.types.State> of();
+        MONITORING.forEach(k -> updateState(k, values.getOrDefault(k, UnDefType.UNDEF)));
     }
 
-    synchronized void coverage(@Nullable JsonArray rules, java.util.Map<String, String> devices) {
+    synchronized void coverage(ProtectAlarmDiagnostics.@Nullable Coverage data) {
         if (!running)
             return;
         try {
-            if (rules == null || getThing().getStatus() != ThingStatus.ONLINE) {
+            if (data == null || getThing().getStatus() != ThingStatus.ONLINE) {
                 noCoverage();
                 return;
             }
-            var values = ProtectTelemetry.scope(rules, linked, devices);
+            var values = ProtectTelemetry.scope(data.rules(), linked, data.devices());
             values.forEach((k, v) -> {
                 updateState(k, new StringType(v));
                 updateState(k.replace("-sensors", "-count"), new DecimalType(distinctSensors(List.of(v))));
             });
             updateState("sensor-count", new DecimalType(distinctSensors(values.values())));
+            var cameras = data.cameras(linked, values);
+            CAMERAS.forEach(k -> updateState(k, cameras.getOrDefault(k, UnDefType.UNDEF)));
             validUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(130);
             updateState("coverage-refresh", new DateTimeType(java.time.Instant.now()));
             updateState("coverage-valid", OnOffType.ON);
@@ -302,6 +310,7 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
 
     private void unavailable(ThingStatusDetail detail) {
         noCoverage();
+        MONITORING.forEach(k -> updateState(k, UnDefType.UNDEF));
         for (String channel : CHANNELS) {
             updateState(channel, UnDefType.UNDEF);
         }

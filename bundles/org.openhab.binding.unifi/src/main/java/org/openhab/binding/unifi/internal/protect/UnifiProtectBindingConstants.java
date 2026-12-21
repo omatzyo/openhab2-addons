@@ -37,6 +37,8 @@ public class UnifiProtectBindingConstants {
     public static final ThingTypeUID THING_TYPE_LINKSTATION_LEGACY = new ThingTypeUID(LEGACY_BINDING_ID, "linkstation");
     public static final ThingTypeUID THING_TYPE_RADIO = new ThingTypeUID(BINDING_ID, "radio");
     public static final ThingTypeUID THING_TYPE_RADIO_LEGACY = new ThingTypeUID(LEGACY_BINDING_ID, "radio");
+    public static final ThingTypeUID THING_TYPE_FOB = new ThingTypeUID(BINDING_ID, "fob");
+    public static final ThingTypeUID THING_TYPE_FOB_LEGACY = new ThingTypeUID(LEGACY_BINDING_ID, "fob");
     public static final ThingTypeUID THING_TYPE_VIEWER = new ThingTypeUID(BINDING_ID, "viewer");
     public static final ThingTypeUID THING_TYPE_ARM_PROFILE = new ThingTypeUID(BINDING_ID, "armprofile");
     public static final ThingTypeUID THING_TYPE_NVR = new ThingTypeUID(BINDING_ID, "nvr");

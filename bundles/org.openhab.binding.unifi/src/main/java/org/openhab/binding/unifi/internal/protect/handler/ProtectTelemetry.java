@@ -13,12 +13,21 @@
 package org.openhab.binding.unifi.internal.protect.handler;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.BiConsumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.openhab.core.library.types.*;
+import org.openhab.core.library.types.DateTimeType;
+import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -39,8 +48,8 @@ final class ProtectTelemetry {
 
     private record Field(String group, String id, String kind, String path) {
         boolean applies(String type) {
-            return group.equals(type) || group.equals("all") && !"armprofile".equals(type)
-                    || group.equals("wire") && ("sensor".equals(type) || "siren".equals(type));
+            return group.equals(type) || "all".equals(group) && !"armprofile".equals(type)
+                    || "wire".equals(group) && ("sensor".equals(type) || "siren".equals(type) || "fob".equals(type));
         }
     }
 
@@ -114,7 +123,49 @@ final class ProtectTelemetry {
             new Field("siren", "input", "String", "sirenStatus.alarmInputState"),
             new Field("siren", "sound-on-input", "Switch", "alarmInputSettings.soundAlarmEnable"),
             new Field("siren", "light-on-input", "Switch", "alarmInputSettings.lightAlarmEnable"),
-            new Field("linkstation", "alarm-hub", "Switch", "isAlarmHub"));
+            new Field("linkstation", "alarm-hub", "Switch", "isAlarmHub"),
+            new Field("sensor", "paired-camera", "String", "camera"),
+            new Field("sensor", "radio-bridge", "String", "bridge"),
+            new Field("sensor", "temperature-monitoring", "Switch", "temperatureSettings.isEnabled"),
+            new Field("sensor", "temperature-low-limit", "Number", "temperatureSettings.lowThreshold"),
+            new Field("sensor", "temperature-high-limit", "Number", "temperatureSettings.highThreshold"),
+            new Field("sensor", "humidity-monitoring", "Switch", "humiditySettings.isEnabled"),
+            new Field("sensor", "humidity-low-limit", "Number", "humiditySettings.lowThreshold"),
+            new Field("sensor", "humidity-high-limit", "Number", "humiditySettings.highThreshold"),
+            new Field("sensor", "light-monitoring", "Switch", "lightSettings.isEnabled"),
+            new Field("sensor", "light-low-limit", "Number", "lightSettings.lowThreshold"),
+            new Field("sensor", "light-high-limit", "Number", "lightSettings.highThreshold"),
+            new Field("linkstation", "up-since", "DateTime", "upSince"),
+            new Field("linkstation", "gateway-uptime", "Number", "uptime"),
+            new Field("linkstation", "backup-battery", "Number", "power.battery.percentage"),
+            new Field("linkstation", "backup-charging", "Switch", "power.battery.isCharging"),
+            new Field("linkstation", "external-power", "Switch", "power.isExternalPowerConnected"),
+            new Field("linkstation", "cellular-connected", "Switch", "cellular.isConnected"),
+            new Field("linkstation", "cellular-since", "DateTime", "cellular.connectedSince"),
+            new Field("linkstation", "cellular-signal", "Number", "cellular.signalStrength"),
+            new Field("linkstation", "cellular-quality", "Number", "cellular.signalQuality"),
+            new Field("linkstation", "cellular-carrier", "String", "cellular.carrier"),
+            new Field("linkstation", "failover-active", "Switch", "failover.isActive"),
+            new Field("linkstation", "hub-armed", "String", "alarmHub.armed"),
+            new Field("linkstation", "hub-battery", "String", "alarmHub.battery.batteryStatus"),
+            new Field("linkstation", "hub-voltage", "Number", "alarmHub.battery.voltage"),
+            new Field("linkstation", "hub-charging", "String", "alarmHub.battery.charging"),
+            new Field("linkstation", "hub-cover", "String", "alarmHub.cover.status"),
+            new Field("linkstation", "hub-tamper", "String", "alarmHub.deviceTamperStatus"),
+            new Field("fob", "has-keypad", "Switch", "featureFlags.hasKeypad"),
+            new Field("fob", "fob-away", "String", "awayState"),
+            new Field("fob", "fob-battery", "Number", "wirelessConnectionState.batteryStatus.percentage"),
+            new Field("fob", "arm-control", "Switch", "armControlSettings.enabled"),
+            new Field("fob", "arm-profile", "String", "armControlSettings.armProfileId"),
+            new Field("fob", "night-profile", "String", "armControlSettings.nightProfileId"),
+            new Field("fob", "keypad-beep", "Switch", "keypadSettings.beepEnabled"),
+            new Field("fob", "keypad-volume", "Number", "keypadSettings.beepVolume"),
+            new Field("fob", "arm-indicator-enabled", "Switch", "keypadSettings.armIndicatorEnabled"),
+            new Field("fob", "arm-indicator-interval", "Number", "keypadSettings.armIndicatorInterval"),
+            new Field("fob", "arm-indicator-brightness", "Number", "keypadSettings.armIndicatorBrightness"),
+            new Field("fob", "night-indicator-enabled", "Switch", "keypadSettings.nightIndicatorEnabled"),
+            new Field("fob", "night-indicator-interval", "Number", "keypadSettings.nightIndicatorInterval"),
+            new Field("fob", "night-indicator-brightness", "Number", "keypadSettings.nightIndicatorBrightness"));
 
     static @Nullable JsonElement field(JsonObject data, String path) {
         JsonElement elem = data;
@@ -140,26 +191,33 @@ final class ProtectTelemetry {
     }
 
     static boolean matches(JsonObject d, String type, String id) {
-        return !id.isBlank() && id.equals(string(d, "id")) && type.equals(string(d, "modelKey")) && yes(d, "isAdopted")
-                && !yes(d, "isAdoptedByOther");
+        return !id.isBlank() && id.equals(string(d, "id")) && type.equals(string(d, "modelKey"))
+                && ("fob".equals(type) || yes(d, "isAdopted")) && !yes(d, "isAdoptedByOther");
     }
 
     private static State state(Field f, @Nullable JsonElement e) {
         if (e == null)
             return UnDefType.UNDEF;
-        if (f.id.equals("tamper-pending") && e.isJsonNull())
+        if ("tamper-pending".equals(f.id) && e.isJsonNull())
             return OnOffType.OFF;
         if (!e.isJsonPrimitive())
             return UnDefType.UNDEF;
         var p = e.getAsJsonPrimitive();
-        if (f.id.equals("connected"))
+        if ("connected".equals(f.id))
             return switch (p.getAsString()) {
                 case "CONNECTED" -> OnOffType.ON;
                 case "DISCONNECTED" -> OnOffType.OFF;
                 default -> UnDefType.UNDEF;
             };
-        if (f.id.equals("tamper-pending"))
+        if ("tamper-pending".equals(f.id))
             return p.isNumber() && p.getAsDouble() >= 1000000000000L ? OnOffType.ON : UnDefType.UNDEF;
+        if (Set.of("backup-battery", "cellular-quality", "fob-battery").contains(f.id)
+                && (!p.isNumber() || p.getAsDouble() < 0 || p.getAsDouble() > 100))
+            return UnDefType.UNDEF;
+        if (("gateway-uptime".equals(f.id) && (!p.isNumber() || p.getAsDouble() < 0))
+                || (Set.of("up-since", "cellular-since").contains(f.id) && (!p.isNumber()
+                        || p.getAsLong() < 1000000000000L || p.getAsLong() > System.currentTimeMillis() + 60000)))
+            return UnDefType.UNDEF;
         return switch (f.kind) {
             case "Switch" -> p.isBoolean() ? OnOffType.from(p.getAsBoolean()) : UnDefType.UNDEF;
             case "Number" -> p.isNumber() && Double.isFinite(p.getAsDouble()) ? new DecimalType(p.getAsBigDecimal())
@@ -188,13 +246,41 @@ final class ProtectTelemetry {
                     && (f.path.startsWith("smokeStatus.") || f.id.startsWith("smoke-") || f.id.startsWith("co-alarm")))
                 invalid = true;
             try {
+                if (f.id.startsWith("hub-") && !yes(d, "isAlarmHub"))
+                    invalid = true;
                 sink.accept(f.id, invalid ? UnDefType.UNDEF : state(f, v));
             } catch (ArithmeticException | NumberFormatException ex) {
                 sink.accept(f.id, UnDefType.UNDEF);
             }
         }
+        if (full && "linkstation".equals(type)) {
+            for (String terminal : List.of("input", "output")) {
+                sink.accept("hub-" + terminal + "s",
+                        offline || !yes(d, "isAlarmHub") ? UnDefType.UNDEF : terminals(d, terminal));
+            }
+        }
         if (full)
             sink.accept("last-refresh", new DateTimeType(Instant.now()));
+    }
+
+    private static State terminals(JsonObject row, String kind) {
+        var data = field(row, "alarmHub." + kind + "TerminalStatus");
+        if (data == null || !data.isJsonObject())
+            return UnDefType.UNDEF;
+        var states = new TreeMap<String, String>();
+        for (var e : data.getAsJsonObject().entrySet()) {
+            if (!e.getKey().matches("[0-9]{1,3}") || !e.getValue().isJsonObject())
+                return UnDefType.UNDEF;
+            var entry = e.getValue().getAsJsonObject();
+            String status = string(entry, "input".equals(kind) ? "terminalStatus" : "statusLabel");
+            if (!status.matches("[a-z-]{1,32}"))
+                return UnDefType.UNDEF;
+            String idle = string(entry, "idleSubState");
+            states.put(e.getKey(),
+                    status + ("idle".equals(status) && Set.of("open", "closed").contains(idle) ? "/" + idle : ""));
+        }
+        return new StringType(
+                states.entrySet().stream().map(Object::toString).collect(java.util.stream.Collectors.joining(",")));
     }
 
     static Map<String, JsonObject> index(JsonArray rows, String type) {

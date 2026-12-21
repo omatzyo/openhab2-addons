@@ -48,11 +48,11 @@ import org.osgi.service.component.annotations.Reference;
 @Component(configurationPid = "binding.unifiprotect", service = ThingHandlerFactory.class)
 public class UnifiProtectHandlerFactory extends BaseThingHandlerFactory {
 
-    private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_SIREN,
-            THING_TYPE_SIREN_LEGACY, THING_TYPE_LINKSTATION, THING_TYPE_LINKSTATION_LEGACY, THING_TYPE_RADIO,
-            THING_TYPE_RADIO_LEGACY, THING_TYPE_VIEWER, THING_TYPE_VIEWER_LEGACY, THING_TYPE_ARM_PROFILE,
-            THING_TYPE_ARM_PROFILE_LEGACY, THING_TYPE_NVR, THING_TYPE_CAMERA, THING_TYPE_LIGHT, THING_TYPE_SENSOR,
-            THING_TYPE_DOORLOCK, THING_TYPE_CHIME, THING_TYPE_NVR_LEGACY, THING_TYPE_CAMERA_LEGACY,
+    private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_FOB, THING_TYPE_FOB_LEGACY,
+            THING_TYPE_SIREN, THING_TYPE_SIREN_LEGACY, THING_TYPE_LINKSTATION, THING_TYPE_LINKSTATION_LEGACY,
+            THING_TYPE_RADIO, THING_TYPE_RADIO_LEGACY, THING_TYPE_VIEWER, THING_TYPE_VIEWER_LEGACY,
+            THING_TYPE_ARM_PROFILE, THING_TYPE_ARM_PROFILE_LEGACY, THING_TYPE_NVR, THING_TYPE_CAMERA, THING_TYPE_LIGHT,
+            THING_TYPE_SENSOR, THING_TYPE_DOORLOCK, THING_TYPE_CHIME, THING_TYPE_NVR_LEGACY, THING_TYPE_CAMERA_LEGACY,
             THING_TYPE_LIGHT_LEGACY, THING_TYPE_SENSOR_LEGACY, THING_TYPE_DOORLOCK_LEGACY, THING_TYPE_CHIME_LEGACY);
     private final TranslationService translationService;
     private final ThingTypeRegistry thingTypeRegistry;
@@ -77,6 +77,7 @@ public class UnifiProtectHandlerFactory extends BaseThingHandlerFactory {
         // and the legacy unifiprotect:* binding IDs.
         switch (thing.getThingTypeUID().getId()) {
             case "linkstation":
+            case "fob":
             case "radio":
             case "siren":
                 return new UnifiProtectAccessoryHandler(thing);

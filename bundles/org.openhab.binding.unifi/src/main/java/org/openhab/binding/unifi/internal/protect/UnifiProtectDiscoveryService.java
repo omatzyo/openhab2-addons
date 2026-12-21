@@ -52,11 +52,13 @@ public class UnifiProtectDiscoveryService extends AbstractThingHandlerDiscoveryS
     private final Logger logger = LoggerFactory.getLogger(UnifiProtectDiscoveryService.class);
 
     public UnifiProtectDiscoveryService() {
-        super(UnifiProtectNVRHandler.class, Set.of(THING_TYPE_SIREN, THING_TYPE_SIREN_LEGACY, THING_TYPE_LINKSTATION,
-                THING_TYPE_LINKSTATION_LEGACY, THING_TYPE_RADIO, THING_TYPE_RADIO_LEGACY, THING_TYPE_VIEWER,
-                THING_TYPE_VIEWER_LEGACY, THING_TYPE_ARM_PROFILE, THING_TYPE_ARM_PROFILE_LEGACY, THING_TYPE_CAMERA,
-                THING_TYPE_LIGHT, THING_TYPE_SENSOR, THING_TYPE_DOORLOCK, THING_TYPE_CHIME, THING_TYPE_CAMERA_LEGACY,
-                THING_TYPE_LIGHT_LEGACY, THING_TYPE_SENSOR_LEGACY, THING_TYPE_DOORLOCK_LEGACY, THING_TYPE_CHIME_LEGACY),
+        super(UnifiProtectNVRHandler.class,
+                Set.of(THING_TYPE_FOB, THING_TYPE_FOB_LEGACY, THING_TYPE_SIREN, THING_TYPE_SIREN_LEGACY,
+                        THING_TYPE_LINKSTATION, THING_TYPE_LINKSTATION_LEGACY, THING_TYPE_RADIO,
+                        THING_TYPE_RADIO_LEGACY, THING_TYPE_VIEWER, THING_TYPE_VIEWER_LEGACY, THING_TYPE_ARM_PROFILE,
+                        THING_TYPE_ARM_PROFILE_LEGACY, THING_TYPE_CAMERA, THING_TYPE_LIGHT, THING_TYPE_SENSOR,
+                        THING_TYPE_DOORLOCK, THING_TYPE_CHIME, THING_TYPE_CAMERA_LEGACY, THING_TYPE_LIGHT_LEGACY,
+                        THING_TYPE_SENSOR_LEGACY, THING_TYPE_DOORLOCK_LEGACY, THING_TYPE_CHIME_LEGACY),
                 30, false);
     }
 
@@ -160,6 +162,17 @@ public class UnifiProtectDiscoveryService extends AbstractThingHandlerDiscoveryS
             return;
         } catch (Exception ex) {
             logger.debug("Optional Radio Bridge discovery unavailable");
+        }
+        try {
+            for (var entry : client.getPublicClient().listFobs()) {
+                var row = entry.getAsJsonObject();
+                if ("fob".equals(row.get("modelKey").getAsString()))
+                    discoverDevice(row.get("id").getAsString(),
+                            row.has("name") && !row.get("name").isJsonNull() ? row.get("name").getAsString() : null,
+                            null, THING_TYPE_FOB, "Keypad or Key Fob");
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            logger.debug("Optional keypad and key fob discovery unavailable");
         }
         // External Alarm Security profiles are an optional public API capability.
         try {

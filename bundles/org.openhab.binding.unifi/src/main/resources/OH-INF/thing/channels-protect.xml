@@ -1832,6 +1832,7 @@
 		<label>System Volume</label>
 		<description>Keypad tones and system sounds</description>
 		<state min="0" max="100" step="1" pattern="%d %%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="viewer-call-volume">
@@ -1839,6 +1840,7 @@
 		<label>Call Volume</label>
 		<description>Speaker level for intercom calls</description>
 		<state min="0" max="100" step="1" pattern="%d %%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="viewer-brightness">
@@ -1846,6 +1848,7 @@
 		<label>Display Brightness</label>
 		<description>Manual display brightness</description>
 		<state min="0" max="100" step="1" pattern="%d %%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="viewer-auto-brightness">
@@ -2661,4 +2664,430 @@
 		<description>Operation, outcome and time in epoch milliseconds separated by vertical bars</description>
 		<state readOnly="true"/>
 	</channel-type>
+	<channel-type id="protect-paired-camera" advanced="true">
+		<item-type>String</item-type>
+		<label>Paired Camera</label>
+		<description>Protect camera ID associated with the sensor</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-radio-bridge" advanced="true">
+		<item-type>String</item-type>
+		<label>Radio Bridge</label>
+		<description>Protect bridge ID reported by the sensor</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-temperature-monitoring" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Temperature Monitoring</label>
+		<description>Whether Protect monitors this reading</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-temperature-low-limit" advanced="true">
+		<item-type>Number</item-type>
+		<label>Temperature Low Limit</label>
+		<description>Low threshold in °C</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-temperature-high-limit" advanced="true">
+		<item-type>Number</item-type>
+		<label>Temperature High Limit</label>
+		<description>High threshold in °C</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-humidity-monitoring" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Humidity Monitoring</label>
+		<description>Whether Protect monitors this reading</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-humidity-low-limit" advanced="true">
+		<item-type>Number</item-type>
+		<label>Humidity Low Limit</label>
+		<description>Low threshold in %</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-humidity-high-limit" advanced="true">
+		<item-type>Number</item-type>
+		<label>Humidity High Limit</label>
+		<description>High threshold in %</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-light-monitoring" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Light Monitoring</label>
+		<description>Whether Protect monitors this reading</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-light-low-limit" advanced="true">
+		<item-type>Number</item-type>
+		<label>Light Low Limit</label>
+		<description>Low threshold in lx</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-light-high-limit" advanced="true">
+		<item-type>Number</item-type>
+		<label>Light High Limit</label>
+		<description>High threshold in lx</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-up-since" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Up Since</label>
+		<description>Time the gateway started</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-gateway-uptime" advanced="true">
+		<item-type>Number</item-type>
+		<label>Gateway Uptime</label>
+		<description>Time since startup in seconds</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-backup-battery" advanced="true">
+		<item-type>Number</item-type>
+		<label>Backup Battery</label>
+		<description>Reported backup battery percentage</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-backup-charging" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Backup Charging</label>
+		<description>Whether the backup battery is charging</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-external-power" advanced="true">
+		<item-type>Switch</item-type>
+		<label>External Power</label>
+		<description>Whether the gateway reports external power</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-cellular-connected" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Cellular Connected</label>
+		<description>Connection reported by the modem</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-cellular-since" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Cellular Since</label>
+		<description>Start of the current cellular connection</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-cellular-signal" advanced="true">
+		<item-type>Number</item-type>
+		<label>Cellular Signal</label>
+		<description>Raw signal strength reported by the modem</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-cellular-quality" advanced="true">
+		<item-type>Number</item-type>
+		<label>Cellular Quality</label>
+		<description>Signal quality percentage reported by the modem</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-cellular-carrier" advanced="true">
+		<item-type>String</item-type>
+		<label>Cellular Carrier</label>
+		<description>Mobile operator reported by the modem</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-failover-active" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Failover Active</label>
+		<description>Whether the gateway reports an active failover</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-hub-armed" advanced="true">
+		<item-type>String</item-type>
+		<label>Hub Armed</label>
+		<description>Alarm Hub arm state</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-hub-battery" advanced="true">
+		<item-type>String</item-type>
+		<label>Hub Battery</label>
+		<description>Backup battery status</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-hub-voltage" advanced="true">
+		<item-type>Number</item-type>
+		<label>Hub Battery Voltage</label>
+		<description>Battery voltage reported by the hub</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-hub-charging" advanced="true">
+		<item-type>String</item-type>
+		<label>Hub Charging</label>
+		<description>Hub battery charging state</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-hub-cover" advanced="true">
+		<item-type>String</item-type>
+		<label>Hub Cover</label>
+		<description>Enclosure cover status</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-hub-tamper" advanced="true">
+		<item-type>String</item-type>
+		<label>Hub Tamper</label>
+		<description>Hub tamper state</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-hub-inputs" advanced="true">
+		<item-type>String</item-type>
+		<label>Hub Inputs</label>
+		<description>Input number and terminal state including idle contact position</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-hub-outputs" advanced="true">
+		<item-type>String</item-type>
+		<label>Hub Outputs</label>
+		<description>Output number and terminal state</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-has-keypad" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Has Keypad</label>
+		<description>Has Keypad reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-fob-away" advanced="true">
+		<item-type>String</item-type>
+		<label>Away State</label>
+		<description>Away State reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-fob-battery" advanced="true">
+		<item-type>Number</item-type>
+		<label>Battery Percentage</label>
+		<description>Battery Percentage reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-arm-control" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Arm Control Enabled</label>
+		<description>Arm Control Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-arm-profile" advanced="true">
+		<item-type>String</item-type>
+		<label>Arm Profile ID</label>
+		<description>Arm Profile ID reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-night-profile" advanced="true">
+		<item-type>String</item-type>
+		<label>Night Profile ID</label>
+		<description>Night Profile ID reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-keypad-beep" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Keypad Beep Enabled</label>
+		<description>Keypad Beep Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-keypad-volume" advanced="true">
+		<item-type>Number</item-type>
+		<label>Keypad Beep Volume</label>
+		<description>Keypad Beep Volume reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-arm-indicator-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Arm Indicator Enabled</label>
+		<description>Arm Indicator Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-arm-indicator-interval" advanced="true">
+		<item-type>Number</item-type>
+		<label>Arm Indicator Interval</label>
+		<description>Arm Indicator Interval reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-arm-indicator-brightness" advanced="true">
+		<item-type>Number</item-type>
+		<label>Arm Indicator Brightness</label>
+		<description>Arm Indicator Brightness reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-night-indicator-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Night Indicator Enabled</label>
+		<description>Night Indicator Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-night-indicator-interval" advanced="true">
+		<item-type>Number</item-type>
+		<label>Night Indicator Interval</label>
+		<description>Night Indicator Interval reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-night-indicator-brightness" advanced="true">
+		<item-type>Number</item-type>
+		<label>Night Indicator Brightness</label>
+		<description>Night Indicator Brightness reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-button" advanced="true">
+		<kind>trigger</kind>
+		<label>Button Pressed</label>
+		<description>Named button press reported by Protect</description>
+	</channel-type>
+
+	<channel-type id="protect-paired-cameras" advanced="true">
+		<item-type>String</item-type>
+		<label>Paired Cameras</label>
+		<description>Distinct cameras paired with covered sensors</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-paired-camera-count" advanced="true">
+		<item-type>Number</item-type>
+		<label>Paired Camera Count</label>
+		<description>Number of distinct cameras paired with covered sensors</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-trigger-cameras" advanced="true">
+		<item-type>String</item-type>
+		<label>Trigger Cameras</label>
+		<description>Cameras explicitly targeted by linked alarms</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-trigger-camera-count" advanced="true">
+		<item-type>Number</item-type>
+		<label>Trigger Camera Count</label>
+		<description>Number of cameras explicitly targeted by linked alarms</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-camera-zones" advanced="true">
+		<item-type>String</item-type>
+		<label>Camera Zones</label>
+		<description>Configured smart zone IDs on paired and targeted cameras</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-camera-triggers" advanced="true">
+		<item-type>String</item-type>
+		<label>Camera Triggers</label>
+		<description>Detection types in linked camera alarms</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-monitoring-mode" advanced="true">
+		<item-type>String</item-type>
+		<label>Monitoring Mode</label>
+		<description>Noonlight integration mode reported by UniFi OS</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-monitoring-linked" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Monitoring Linked</label>
+		<description>Whether this profile references the Noonlight integration</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-monitoring-refresh" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Monitoring Refresh</label>
+		<description>Last successful integration status read</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-dispatch-pending" advanced="true">
+		<item-type>Number</item-type>
+		<label>Pending Dispatches</label>
+		<description>Number of pending dispatches reported by Protect across the recorder</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-dispatch-count" advanced="true">
+		<item-type>Number</item-type>
+		<label>Smoke Dispatch Sensors</label>
+		<description>Distinct sensor references in enabled explicit Noonlight smoke routes across the console</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-dispatch-delay" advanced="true">
+		<item-type>Number</item-type>
+		<label>Smoke Confirmation Window</label>
+		<description>Configured confirmation window in seconds when unambiguous</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-no-response" advanced="true">
+		<item-type>String</item-type>
+		<label>Smoke No Response Action</label>
+		<description>Configured action on confirmation timeout when unambiguous</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-co-dispatch-count" advanced="true">
+		<item-type>Number</item-type>
+		<label>Carbon Monoxide Dispatch Sensors</label>
+		<description>Distinct sensor references in enabled explicit Noonlight carbon monoxide routes across the console</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-co-dispatch-delay" advanced="true">
+		<item-type>Number</item-type>
+		<label>Carbon Monoxide Confirmation Window</label>
+		<description>Configured confirmation window in seconds when unambiguous</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-co-no-response" advanced="true">
+		<item-type>String</item-type>
+		<label>Carbon Monoxide No Response Action</label>
+		<description>Configured action on confirmation timeout when unambiguous</description>
+		<state readOnly="true"/>
+	</channel-type>
+
 </thing:thing-descriptions>

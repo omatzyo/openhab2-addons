@@ -227,6 +227,22 @@
 			<channel id="alarm-feed-connected" typeId="protect-alarm-feed-connected"/>
 			<channel id="last-breach" typeId="protect-last-breach"/>
 			<channel id="monitoring-status" typeId="protect-monitoring-status"/>
+			<channel id="paired-cameras" typeId="protect-paired-cameras"/>
+			<channel id="paired-camera-count" typeId="protect-paired-camera-count"/>
+			<channel id="trigger-cameras" typeId="protect-trigger-cameras"/>
+			<channel id="trigger-camera-count" typeId="protect-trigger-camera-count"/>
+			<channel id="camera-zones" typeId="protect-camera-zones"/>
+			<channel id="camera-triggers" typeId="protect-camera-triggers"/>
+			<channel id="monitoring-mode" typeId="protect-monitoring-mode"/>
+			<channel id="monitoring-linked" typeId="protect-monitoring-linked"/>
+			<channel id="monitoring-refresh" typeId="protect-monitoring-refresh"/>
+			<channel id="dispatch-pending" typeId="protect-dispatch-pending"/>
+			<channel id="smoke-dispatch-count" typeId="protect-smoke-dispatch-count"/>
+			<channel id="smoke-dispatch-delay" typeId="protect-smoke-dispatch-delay"/>
+			<channel id="smoke-no-response" typeId="protect-smoke-no-response"/>
+			<channel id="co-dispatch-count" typeId="protect-co-dispatch-count"/>
+			<channel id="co-dispatch-delay" typeId="protect-co-dispatch-delay"/>
+			<channel id="co-no-response" typeId="protect-co-no-response"/>
 		</channels>
 		<representation-property>deviceId</representation-property>
 		<config-description>
@@ -335,6 +351,17 @@
 			<channel id="pm25" typeId="protect-pm25"/>
 			<channel id="pm10" typeId="protect-pm10"/>
 			<channel id="nox" typeId="protect-nox"/>
+			<channel id="paired-camera" typeId="protect-paired-camera"/>
+			<channel id="radio-bridge" typeId="protect-radio-bridge"/>
+			<channel id="temperature-monitoring" typeId="protect-temperature-monitoring"/>
+			<channel id="temperature-low-limit" typeId="protect-temperature-low-limit"/>
+			<channel id="temperature-high-limit" typeId="protect-temperature-high-limit"/>
+			<channel id="humidity-monitoring" typeId="protect-humidity-monitoring"/>
+			<channel id="humidity-low-limit" typeId="protect-humidity-low-limit"/>
+			<channel id="humidity-high-limit" typeId="protect-humidity-high-limit"/>
+			<channel id="light-monitoring" typeId="protect-light-monitoring"/>
+			<channel id="light-low-limit" typeId="protect-light-low-limit"/>
+			<channel id="light-high-limit" typeId="protect-light-high-limit"/>
 		</channels>
 		<properties>
 			<property name="deviceId">Unique device identifier</property>
@@ -499,6 +526,64 @@
 			<channel id="model" typeId="protect-model"/>
 			<channel id="device-name" typeId="protect-device-name"/>
 			<channel id="alarm-hub" typeId="protect-alarm-hub"/>
+			<channel id="up-since" typeId="protect-up-since"/>
+			<channel id="gateway-uptime" typeId="protect-gateway-uptime"/>
+			<channel id="backup-battery" typeId="protect-backup-battery"/>
+			<channel id="backup-charging" typeId="protect-backup-charging"/>
+			<channel id="external-power" typeId="protect-external-power"/>
+			<channel id="cellular-connected" typeId="protect-cellular-connected"/>
+			<channel id="cellular-since" typeId="protect-cellular-since"/>
+			<channel id="cellular-signal" typeId="protect-cellular-signal"/>
+			<channel id="cellular-quality" typeId="protect-cellular-quality"/>
+			<channel id="cellular-carrier" typeId="protect-cellular-carrier"/>
+			<channel id="failover-active" typeId="protect-failover-active"/>
+			<channel id="hub-armed" typeId="protect-hub-armed"/>
+			<channel id="hub-battery" typeId="protect-hub-battery"/>
+			<channel id="hub-voltage" typeId="protect-hub-voltage"/>
+			<channel id="hub-charging" typeId="protect-hub-charging"/>
+			<channel id="hub-cover" typeId="protect-hub-cover"/>
+			<channel id="hub-tamper" typeId="protect-hub-tamper"/>
+			<channel id="hub-inputs" typeId="protect-hub-inputs"/>
+			<channel id="hub-outputs" typeId="protect-hub-outputs"/>
+		</channels>
+		<representation-property>deviceId</representation-property>
+		<config-description>
+			<parameter name="deviceId" type="text" required="true">
+				<label>Device ID</label>
+				<description>Unique device identifier</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="fob">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="nvr"/>
+		</supported-bridge-type-refs>
+		<label>UniFi Protect Keypad or Key Fob</label>
+		<description>Read-only monitoring for a Protect keypad or key fob</description>
+		<channels>
+			<channel id="connected" typeId="protect-connected"/>
+			<channel id="last-refresh" typeId="protect-last-refresh"/>
+			<channel id="device-name" typeId="protect-device-name"/>
+			<channel id="model" typeId="protect-model"/>
+			<channel id="battery-low" typeId="protect-battery-low"/>
+			<channel id="radio-quality" typeId="protect-radio-quality"/>
+			<channel id="radio-rssi" typeId="protect-radio-rssi"/>
+			<channel id="has-keypad" typeId="protect-has-keypad"/>
+			<channel id="fob-away" typeId="protect-fob-away"/>
+			<channel id="fob-battery" typeId="protect-fob-battery"/>
+			<channel id="arm-control" typeId="protect-arm-control"/>
+			<channel id="arm-profile" typeId="protect-arm-profile"/>
+			<channel id="night-profile" typeId="protect-night-profile"/>
+			<channel id="keypad-beep" typeId="protect-keypad-beep"/>
+			<channel id="keypad-volume" typeId="protect-keypad-volume"/>
+			<channel id="arm-indicator-enabled" typeId="protect-arm-indicator-enabled"/>
+			<channel id="arm-indicator-interval" typeId="protect-arm-indicator-interval"/>
+			<channel id="arm-indicator-brightness" typeId="protect-arm-indicator-brightness"/>
+			<channel id="night-indicator-enabled" typeId="protect-night-indicator-enabled"/>
+			<channel id="night-indicator-interval" typeId="protect-night-indicator-interval"/>
+			<channel id="night-indicator-brightness" typeId="protect-night-indicator-brightness"/>
+			<channel id="button" typeId="protect-button"/>
 		</channels>
 		<representation-property>deviceId</representation-property>
 		<config-description>

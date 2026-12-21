@@ -14,8 +14,9 @@ package org.openhab.binding.unifi.internal.protect.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.util.*;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;

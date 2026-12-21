@@ -563,6 +563,19 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                 updateProperty(UnifiProtectBindingConstants.PROPERTY_APPLICATION_VERSION, bootstrap.nvr.version);
             }
 
+            // Resolve explicit Alarm Manager camera scopes locally. Do not publish MAC addresses.
+            var zoneKeys = new java.util.HashMap<String, String>();
+            var cameraKeys = new java.util.HashMap<String, String>();
+            bootstrap.cameras.forEach((id, cam) -> {
+                if (cam.mac != null && !cam.mac.isBlank())
+                    cameraKeys.merge(cam.mac, id, (a, b) -> "");
+                cameraKeys.put(id, id);
+                if (cam.smartDetectZones != null
+                        && cam.smartDetectZones.stream().allMatch(z -> z != null && z.id != null))
+                    zoneKeys.put(id, cam.smartDetectZones.stream().map(z -> z.id).sorted().map(String::valueOf)
+                            .collect(java.util.stream.Collectors.joining("/")));
+            });
+            alarmCameras = new CameraIndex(java.util.Map.copyOf(cameraKeys), java.util.Map.copyOf(zoneKeys));
             // Sync cameras from Bootstrap
             bootstrap.cameras.forEach((id, privCamera) -> {
                 UnifiProtectCameraHandler ch = findChildHandler(id, UnifiProtectCameraHandler.class);
@@ -879,6 +892,16 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                 UnifiProtectLightHandler lh = findChildHandler(deviceId, UnifiProtectLightHandler.class);
                 if (lh != null) {
                     lh.handleEvent(event, eventType);
+                }
+                break;
+            }
+            case SENSOR_BUTTON_PRESSED: {
+                if (eventType == WSEventType.ADD && dedupId != null && !dedupId.isBlank()
+                        && event instanceof org.openhab.binding.unifi.internal.protect.api.pub.dto.events.SensorButtonPressedEvent button
+                        && button.metadata != null && button.metadata.button != null) {
+                    var accessory = findChildHandler(deviceId, UnifiProtectAccessoryHandler.class);
+                    if (accessory != null)
+                        accessory.pressed(button.metadata.button.text);
                 }
                 break;
             }
@@ -1219,8 +1242,14 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
     private final java.util.concurrent.ConcurrentHashMap<String, Long> securityEvents = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile long lastSecurityRequest;
     private volatile long lastScopeRead;
+    private volatile long lastMonitoringRead;
+
+    private record CameraIndex(java.util.Map<String, String> keys, java.util.Map<String, String> zones) {
+    }
+
+    private volatile CameraIndex alarmCameras = new CameraIndex(java.util.Map.of(), java.util.Map.of());
     private static final java.util.Map<String, String> COLLECTIONS = java.util.Map.of("sensor", "sensors", "siren",
-            "sirens", "linkstation", "linkstations", "radio", "bridges");
+            "sirens", "linkstation", "linkstations", "radio", "bridges", "fob", "fobs");
 
     static boolean coverageDue(long now, long last, boolean incomplete) {
         return last == 0 || now - last >= TimeUnit.SECONDS.toNanos(incomplete ? 5 : 60);
@@ -1243,13 +1272,47 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                     .anyMatch(t -> t.getHandler() instanceof UnifiProtectArmProfileHandler profile
                             && Boolean.TRUE.equals(t.getConfiguration().get("readCoverage"))
                             && coverageDue(now, lastScopeRead, profile.needsCoverage(now)));
+            boolean monitoring = coverageDue(now, lastMonitoringRead, false) && children.stream().anyMatch(
+                    t -> t.getHandler() instanceof UnifiProtectArmProfileHandler profile && profile.readsMonitoring());
+            var alarms = scopes || monitoring ? api.getPrivateClient().getAlarmScopes()
+                    : CompletableFuture.completedFuture(new JsonArray());
+            if (monitoring) {
+                lastMonitoringRead = now;
+                var client = api.getPrivateClient();
+                var services = client.getMonitoringIntegrations()
+                        .handle((value, error) -> java.util.Optional.ofNullable(value));
+                var profiles = client.getMonitoringProfiles()
+                        .handle((value, error) -> java.util.Optional.ofNullable(value));
+                var routes = alarms.handle((value, error) -> java.util.Optional.ofNullable(value));
+                var pending = client.getPendingDispatches()
+                        .handle((value, error) -> java.util.Optional.ofNullable(value));
+                reads.add(CompletableFuture.allOf(services, profiles, routes, pending).thenRunAsync(() -> {
+                    if (shuttingDown || !api.equals(apiClient) || getThing().getStatus() != ThingStatus.ONLINE)
+                        return;
+                    var snapshot = new ProtectAlarmDiagnostics.Snapshot(services.join().orElse(null),
+                            profiles.join().orElse(null), routes.join().orElse(null), pending.join().orElse(null));
+                    for (var child : children) {
+                        if (child.getHandler() instanceof UnifiProtectArmProfileHandler profile
+                                && profile.readsMonitoring()) {
+                            profile.monitoring(snapshot);
+                        }
+                    }
+                }, scheduler));
+            }
             for (var entry : COLLECTIONS.entrySet()) {
                 String group = entry.getKey();
-                String type = group.equals("radio") ? "bridge" : group;
+                String type = "radio".equals(group) ? "bridge" : group;
                 var selected = children.stream().filter(t -> group.equals(t.getThingTypeUID().getId())).toList();
-                if (selected.isEmpty() && !(group.equals("sensor") && scopes))
+                if (selected.isEmpty() && !("sensor".equals(group) && scopes))
                     continue;
-                var read = api.getPrivateClient().apiRequest(HttpMethod.GET, entry.getValue(), null, JsonArray.class)
+                var read = ("fob".equals(group) ? CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return api.getPublicClient().listFobs();
+                    } catch (java.io.IOException e) {
+                        throw new java.util.concurrent.CompletionException(e);
+                    }
+                }, scheduler)
+                        : api.getPrivateClient().apiRequest(HttpMethod.GET, entry.getValue(), null, JsonArray.class))
                         .thenApplyAsync(rows -> ProtectTelemetry.index(rows, type), scheduler);
                 reads.add(read.handleAsync((rows, failure) -> {
                     if (shuttingDown || !api.equals(apiClient) || getThing().getStatus() != ThingStatus.ONLINE)
@@ -1270,38 +1333,24 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                     }
                     return null;
                 }, scheduler));
-                if (group.equals("sensor") && scopes) {
+                if ("sensor".equals(group) && scopes) {
                     lastScopeRead = now;
-                    if (children.stream()
-                            .anyMatch(child -> child.getHandler() instanceof UnifiProtectArmProfileHandler profile
-                                    && profile.readsMonitoring())) {
-                        reads.add(api.getPrivateClient().getMonitoringStatus().handleAsync((value, error) -> {
-                            if (!shuttingDown && api.equals(apiClient)
-                                    && getThing().getStatus() == ThingStatus.ONLINE) {
-                                for (var child : children) {
-                                    if (child.getHandler() instanceof UnifiProtectArmProfileHandler profile) {
-                                        profile.monitoring(value);
-                                    }
-                                }
-                            }
-                            return null;
-                        }, scheduler));
-                    }
-                    reads.add(read.thenCombineAsync(api.getPrivateClient().getAlarmScopes(), (rows, rules) -> {
+                    reads.add(read.thenCombineAsync(alarms, (rows, rules) -> {
                         java.util.Map<String, String> devices = new java.util.HashMap<>();
                         rows.forEach((id, row) -> {
                             String mac = ProtectTelemetry.string(row, "mac");
                             if (!mac.isBlank() && devices.put(mac, id) != null)
                                 throw new IllegalArgumentException("Ambiguous sensor identity");
                         });
-                        return java.util.Map.entry(devices, rules);
+                        var cameras = alarmCameras;
+                        return new ProtectAlarmDiagnostics.Coverage(devices, rules, rows, cameras.keys(),
+                                cameras.zones());
                     }, scheduler).handleAsync((pair, error) -> {
                         if (!shuttingDown && api.equals(apiClient) && getThing().getStatus() == ThingStatus.ONLINE) {
                             for (var child : children)
                                 if (child.getHandler() instanceof UnifiProtectArmProfileHandler profile
                                         && Boolean.TRUE.equals(child.getConfiguration().get("readCoverage"))) {
-                                    profile.coverage(pair == null ? null : pair.getValue(),
-                                            pair == null ? java.util.Map.of() : pair.getKey());
+                                    profile.coverage(pair);
                                 }
                         }
                         return null;
@@ -1322,6 +1371,8 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
         }
         securityEvents.clear();
         lastScopeRead = 0;
+        lastMonitoringRead = 0;
+        alarmCameras = new CameraIndex(java.util.Map.of(), java.util.Map.of());
         stopPollTask();
         stopReconnectTask();
         stopPendingUpdateTasks();
