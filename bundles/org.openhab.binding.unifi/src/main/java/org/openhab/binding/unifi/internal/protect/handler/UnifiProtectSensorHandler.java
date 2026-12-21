@@ -14,9 +14,17 @@ package org.openhab.binding.unifi.internal.protect.handler;
 
 import static org.openhab.binding.unifi.internal.protect.UnifiProtectBindingConstants.*;
 
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.binding.unifi.internal.protect.api.hybrid.UniFiProtectHybridClient;
 import org.openhab.binding.unifi.internal.protect.api.priv.dto.devices.Sensor;
+import org.openhab.binding.unifi.internal.protect.api.priv.dto.gson.JsonUtil;
+import org.openhab.binding.unifi.internal.protect.api.pub.dto.ExternalArmProfile;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.events.BaseEvent;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.events.SensorAlarmEvent;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.events.SensorClosedEvent;
@@ -25,14 +33,19 @@ import org.openhab.binding.unifi.internal.protect.api.pub.dto.events.SensorMotio
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.events.SensorOpenEvent;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.events.SensorTamperEvent;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.events.SensorWaterLeakEvent;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.OpenClosedType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.type.ThingTypeRegistry;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+
+import com.google.gson.JsonObject;
 
 /**
  * Child handler for a UniFi Protect Sensor.
@@ -41,6 +54,122 @@ import org.openhab.core.types.UnDefType;
  */
 @NonNullByDefault
 public class UnifiProtectSensorHandler extends UnifiProtectAbstractDeviceHandler<Sensor> {
+
+    private boolean smoke;
+    private volatile boolean active;
+    private final java.util.concurrent.atomic.AtomicBoolean acknowledging = new java.util.concurrent.atomic.AtomicBoolean();
+    private long claimed;
+
+    @Override
+    public synchronized void initialize() {
+        super.initialize();
+        active = true;
+    }
+
+    @Override
+    public synchronized void dispose() {
+        active = false;
+        super.dispose();
+    }
+
+    synchronized void observe(@Nullable JsonObject row, boolean full) {
+        if (!active)
+            return;
+        if (row == null) {
+            ProtectTelemetry.publish("sensor", new JsonObject(), true, smoke, this::changed);
+            changed("last-refresh", UnDefType.UNDEF);
+            updateStatus(org.openhab.core.thing.ThingStatusDetail.COMMUNICATION_ERROR, null);
+            return;
+        }
+        if (full) {
+            smoke = ProtectTelemetry.string(row, "type").startsWith("USL-Smoke")
+                    || ProtectTelemetry.yes(row, "smokeStatus.enabled");
+            Sensor decoded = JsonUtil.getGson().fromJson(row, Sensor.class);
+            if (decoded != null && deviceId.equals(decoded.id)) {
+                applyDeviceState(decoded);
+                if ("CONNECTED".equals(ProtectTelemetry.string(row, "state"))) {
+                    if (decoded.batteryStatus != null && decoded.batteryStatus.percentage != null)
+                        changed("battery", new DecimalType(decoded.batteryStatus.percentage));
+                    if (decoded.isOpened != null)
+                        changed("contact", decoded.isOpened ? OpenClosedType.OPEN : OpenClosedType.CLOSED);
+                    if (decoded.stats != null) {
+                        reading("temperature", decoded.stats.temperature);
+                        reading("illuminance", decoded.stats.light);
+                        reading("humidity", decoded.stats.humidity);
+                    }
+                }
+            }
+        }
+        ProtectTelemetry.publish("sensor", row, full, smoke, this::changed);
+    }
+
+    private void reading(String id, Sensor.@Nullable SensorValue value) {
+        if (value != null && value.value != null)
+            changed(id, new DecimalType(value.value));
+    }
+
+    private void changed(String id, State state) {
+        if (!state.equals(stateCache.get(id)))
+            updateState(id, state);
+    }
+
+    static boolean eligible(JsonObject d, String id, long event) {
+        var stamp = d.get("tamperingDetectedAt");
+        String type = ProtectTelemetry.string(d, "type");
+        return ProtectTelemetry.matches(d, "sensor", id) && "CONNECTED".equals(ProtectTelemetry.string(d, "state"))
+                && (type.startsWith("USL-Entry") || type.startsWith("USL-Motion") || type.startsWith("USL-GlassBreak"))
+                && !ProtectTelemetry.yes(d, "isMountedIncorrectly") && !ProtectTelemetry.yes(d, "isTestModeActive")
+                && (!type.startsWith("USL-Entry") || new com.google.gson.JsonPrimitive(false).equals(d.get("isOpened")))
+                && stamp != null && stamp.isJsonPrimitive() && stamp.getAsJsonPrimitive().isNumber()
+                && event >= 1000000000000L && stamp.getAsLong() == event;
+    }
+
+    private void acknowledge(UniFiProtectHybridClient api, long event) {
+        if (!Boolean.TRUE.equals(getConfig().get("allowTamperAcknowledgement")) || !deviceId.matches("[a-zA-Z0-9_-]+")
+                || !acknowledging.compareAndSet(false, true))
+            return;
+        String id = deviceId;
+        long started = System.nanoTime();
+        scheduler.execute(() -> {
+            String outcome = "REFUSED";
+            try {
+                var priv = api.getPrivateClient();
+                JsonObject current = priv.apiRequest(HttpMethod.GET, "sensors/" + id, null, JsonObject.class).get(4,
+                        TimeUnit.SECONDS);
+                var profiles = api.getPublicClient().listExternalArmProfiles();
+                synchronized (this) {
+                    if (!active || !id.equals(deviceId) || !api.equals(getApiClient()) || profiles.isEmpty()
+                            || profiles.stream().anyMatch(p -> p.state() != ExternalArmProfile.State.DISARMED)
+                            || System.nanoTime() - started > TimeUnit.SECONDS.toNanos(3)
+                            || !eligible(current, id, event) || event <= claimed)
+                        return;
+                    claimed = event;
+                }
+                outcome = "UNCONFIRMED";
+                try {
+                    priv.clearSensorTamper(id).get(6, TimeUnit.SECONDS);
+                } catch (ExecutionException | TimeoutException e) {
+                    logger.debug("Checking sensor after uncertain acknowledgement");
+                }
+                var check = priv.apiRequest(HttpMethod.GET, "sensors/" + id, null, JsonObject.class).get(5,
+                        TimeUnit.SECONDS);
+                if (ProtectTelemetry.matches(check, "sensor", id)
+                        && "CONNECTED".equals(ProtectTelemetry.string(check, "state"))) {
+                    observe(check, true);
+                    if (check.has("tamperingDetectedAt") && check.get("tamperingDetectedAt").isJsonNull())
+                        outcome = "CLEARED";
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (Exception e) {
+                logger.debug("Tamper verification unavailable: {}", e.getClass().getSimpleName());
+            } finally {
+                acknowledging.set(false);
+                if (active && id.equals(deviceId))
+                    updateState("tamper-result", new StringType(event + "|" + outcome));
+            }
+        });
+    }
 
     public UnifiProtectSensorHandler(Thing thing, ThingTypeRegistry thingTypeRegistry) {
         super(thing, thingTypeRegistry);
@@ -51,6 +180,9 @@ public class UnifiProtectSensorHandler extends UnifiProtectAbstractDeviceHandler
         String id = channelUID.getId();
         if (command instanceof RefreshType) {
             refreshState(id);
+            var parent = getBridge();
+            if (parent != null && parent.getHandler() instanceof UnifiProtectNVRHandler nvr)
+                nvr.requestTelemetry();
             return;
         }
 
@@ -61,6 +193,10 @@ public class UnifiProtectSensorHandler extends UnifiProtectAbstractDeviceHandler
         }
 
         switch (id) {
+            case "acknowledge-tamper":
+                if (command instanceof StringType text && text.toString().matches("[0-9]{13}"))
+                    acknowledge(api, Long.parseLong(text.toString()));
+                break;
             case CHANNEL_SENSOR_CLEAR_TAMPER:
                 if (command == OnOffType.ON) {
                     logOnFailure(api.getPrivateClient().clearSensorTamper(deviceId), "clear sensor tamper");

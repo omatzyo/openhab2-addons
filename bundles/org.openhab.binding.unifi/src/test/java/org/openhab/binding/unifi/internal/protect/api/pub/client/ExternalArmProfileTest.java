@@ -196,4 +196,35 @@ class ExternalArmProfileTest {
             verify(request).send();
         });
     }
+
+    @Test
+    void sirenOperationsUseDedicatedResourceAndNoReplay() throws Exception {
+        withClient((api, http) -> {
+            String root = "https://protect.invalid:443/proxy/protect/integration/v1/sirens/hall";
+            when(response.getStatus()).thenReturn(204, 204, 200, 503);
+            assertTrue(api.controlSiren("hall", "PLAY", 0, () -> true));
+            assertTrue(api.controlSiren("hall", "STOP", 0, () -> true));
+            assertTrue(api.controlSiren("hall", "VOLUME", 100, () -> true));
+            assertThrows(IOException.class, () -> api.controlSiren("hall", "PLAY", 0, () -> true));
+            verify(http, times(2)).newRequest(URI.create(root + "/play"));
+            verify(http).newRequest(URI.create(root + "/stop"));
+            verify(http).newRequest(URI.create(root));
+            verify(request, times(3)).method(HttpMethod.POST);
+            verify(request).method(HttpMethod.PATCH);
+            verify(request, times(4)).followRedirects(false);
+            verify(request, times(4)).send();
+        });
+    }
+
+    @Test
+    void sirenRejectsStaleOrInvalidWrites() throws Exception {
+        withClient((api, http) -> {
+            assertFalse(api.controlSiren("hall", "PLAY", 0, () -> false));
+            assertThrows(IllegalArgumentException.class, () -> api.controlSiren("hall/other", "PLAY", 0, () -> true));
+            assertThrows(IllegalArgumentException.class, () -> api.controlSiren("hall", "VOLUME", 0, () -> true));
+            assertThrows(IllegalArgumentException.class, () -> api.controlSiren("hall", "VOLUME", 101, () -> true));
+            assertThrows(IllegalArgumentException.class, () -> api.controlSiren("hall", "UNKNOWN", 0, () -> true));
+            verify(request, never()).send();
+        });
+    }
 }

@@ -18,6 +18,7 @@ import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectAccessoryHandler;
 import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectArmProfileHandler;
 import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectCameraHandler;
 import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectChimeHandler;
@@ -25,6 +26,7 @@ import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectDoorlockHa
 import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectLightHandler;
 import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectNVRHandler;
 import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectSensorHandler;
+import org.openhab.binding.unifi.internal.protect.handler.UnifiProtectViewerHandler;
 import org.openhab.binding.unifi.internal.protect.media.UnifiMediaService;
 import org.openhab.binding.unifi.internal.protect.util.TranslationService;
 import org.openhab.core.thing.Thing;
@@ -46,7 +48,9 @@ import org.osgi.service.component.annotations.Reference;
 @Component(configurationPid = "binding.unifiprotect", service = ThingHandlerFactory.class)
 public class UnifiProtectHandlerFactory extends BaseThingHandlerFactory {
 
-    private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_ARM_PROFILE,
+    private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_SIREN,
+            THING_TYPE_SIREN_LEGACY, THING_TYPE_LINKSTATION, THING_TYPE_LINKSTATION_LEGACY, THING_TYPE_RADIO,
+            THING_TYPE_RADIO_LEGACY, THING_TYPE_VIEWER, THING_TYPE_VIEWER_LEGACY, THING_TYPE_ARM_PROFILE,
             THING_TYPE_ARM_PROFILE_LEGACY, THING_TYPE_NVR, THING_TYPE_CAMERA, THING_TYPE_LIGHT, THING_TYPE_SENSOR,
             THING_TYPE_DOORLOCK, THING_TYPE_CHIME, THING_TYPE_NVR_LEGACY, THING_TYPE_CAMERA_LEGACY,
             THING_TYPE_LIGHT_LEGACY, THING_TYPE_SENSOR_LEGACY, THING_TYPE_DOORLOCK_LEGACY, THING_TYPE_CHIME_LEGACY);
@@ -72,6 +76,12 @@ public class UnifiProtectHandlerFactory extends BaseThingHandlerFactory {
         // Dispatch on the thing-type id so one handler serves both the canonical unifi:*
         // and the legacy unifiprotect:* binding IDs.
         switch (thing.getThingTypeUID().getId()) {
+            case "linkstation":
+            case "radio":
+            case "siren":
+                return new UnifiProtectAccessoryHandler(thing);
+            case "viewer":
+                return new UnifiProtectViewerHandler(thing);
             case "armprofile":
                 return new UnifiProtectArmProfileHandler(thing);
             case "nvr":

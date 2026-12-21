@@ -63,4 +63,12 @@ class UnifiProtectArmProfileHandlerTest {
         assertFalse(UnifiProtectArmProfileHandler.permitted(List.of(HOME, AWAY), "b", OnOffType.ON));
         assertTrue(UnifiProtectArmProfileHandler.permitted(List.of(HOME, AWAY), "b", OnOffType.OFF));
     }
+
+    @org.junit.jupiter.api.Test
+    void countDistinctProfileSensors() {
+        org.junit.jupiter.api.Assertions.assertEquals(0,
+                UnifiProtectArmProfileHandler.distinctSensors(java.util.List.of("", "")));
+        org.junit.jupiter.api.Assertions.assertEquals(3,
+                UnifiProtectArmProfileHandler.distinctSensors(java.util.List.of("a,b", "c", "c", "a,b,c")));
+    }
 }

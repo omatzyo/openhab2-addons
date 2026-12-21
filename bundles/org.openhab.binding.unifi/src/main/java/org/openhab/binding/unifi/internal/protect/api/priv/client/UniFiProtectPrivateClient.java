@@ -1332,4 +1332,36 @@ public class UniFiProtectPrivateClient {
         return directApiRequest(HttpMethod.DELETE, "/api/userCertificates/" + certificateId + "/status", null,
                 Object.class).thenApply(v -> null);
     }
+
+    /** Read only the service state, without exposing credentials or account details to consumers. */
+    public CompletableFuture<String> getMonitoringStatus() {
+        return directApiRequest(HttpMethod.GET, "/api/integrations", null, com.google.gson.JsonArray.class)
+                .thenApply(entries -> {
+                    String status = "unknown";
+                    int found = 0;
+                    for (com.google.gson.JsonElement entry : entries) {
+                        if (entry.isJsonObject()) {
+                            com.google.gson.JsonObject row = entry.getAsJsonObject();
+                            if (row.has("vendor") && "noonlight".equals(row.get("vendor").getAsString())
+                                    && row.has("status")) {
+                                found++;
+                                status = row.get("status").getAsString();
+                            }
+                        }
+                    }
+                    return found == 1 && status.matches("[a-zA-Z_-]{1,32}") ? status : "unknown";
+                });
+    }
+
+    /** Read one fixed security collection through the existing authenticated session. */
+    public CompletableFuture<com.google.gson.JsonArray> getSecurityDevices(String collection) {
+        if (!java.util.Set.of("sensors", "sirens", "bridges", "linkstations", "viewers").contains(collection)) {
+            throw new IllegalArgumentException("Invalid security collection");
+        }
+        return apiRequest(HttpMethod.GET, collection, null, com.google.gson.JsonArray.class);
+    }
+
+    public CompletableFuture<com.google.gson.JsonArray> getAlarmScopes() {
+        return directApiRequest(HttpMethod.GET, "/api/v2/alarms/protect", null, com.google.gson.JsonArray.class);
+    }
 }

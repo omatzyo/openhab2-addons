@@ -1827,6 +1827,128 @@
 		<state readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="viewer-system-volume">
+		<item-type>Dimmer</item-type>
+		<label>System Volume</label>
+		<description>Keypad tones and system sounds</description>
+		<state min="0" max="100" step="1" pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="viewer-call-volume">
+		<item-type>Dimmer</item-type>
+		<label>Call Volume</label>
+		<description>Speaker level for intercom calls</description>
+		<state min="0" max="100" step="1" pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="viewer-brightness">
+		<item-type>Dimmer</item-type>
+		<label>Display Brightness</label>
+		<description>Manual display brightness</description>
+		<state min="0" max="100" step="1" pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="viewer-auto-brightness">
+		<item-type>Switch</item-type>
+		<label>Automatic Brightness</label>
+		<description>Use automatic display brightness</description>
+	</channel-type>
+
+	<channel-type id="viewer-weather">
+		<item-type>Switch</item-type>
+		<label>Show Weather</label>
+		<description>Display weather information on the viewer</description>
+	</channel-type>
+
+	<channel-type id="viewer-camera-feeds">
+		<item-type>Switch</item-type>
+		<label>Show Camera Feeds</label>
+		<description>Show camera feeds already assigned to the viewer</description>
+	</channel-type>
+
+	<channel-type id="viewer-continuous-monitoring">
+		<item-type>Switch</item-type>
+		<label>Continuous Monitoring</label>
+		<description>Continuous monitor mode on the viewer</description>
+	</channel-type>
+
+	<channel-type id="viewer-connected">
+		<item-type>Switch</item-type>
+		<label>Connected</label>
+		<description>Viewer connection reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-arm-control">
+		<item-type>Switch</item-type>
+		<label>Alarm Controls</label>
+		<description>Whether alarm controls are enabled on the viewer</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-arm-profile-count">
+		<item-type>Number</item-type>
+		<label>Assigned Profiles</label>
+		<description>Number of alarm profiles assigned to the keypad</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-camera-count">
+		<item-type>Number</item-type>
+		<label>Assigned Cameras</label>
+		<description>Number of cameras assigned to the viewer</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-firmware">
+		<item-type>String</item-type>
+		<label>Firmware Version</label>
+		<description>Installed viewer firmware</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-firmware-status">
+		<item-type>String</item-type>
+		<label>Firmware Status</label>
+		<description>Firmware update status reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-updating">
+		<item-type>Switch</item-type>
+		<label>Updating</label>
+		<description>Whether a firmware update is running</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-arm-blocked">
+		<item-type>Switch</item-type>
+		<label>Blocked by Alarm Mode</label>
+		<description>Whether arm mode blocks device changes</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-stream-limit">
+		<item-type>Number</item-type>
+		<label>Stream Limit</label>
+		<description>Concurrent streams supported by the viewer</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-last-seen">
+		<item-type>DateTime</item-type>
+		<label>Last Seen</label>
+		<description>Time the NVR last saw the viewer</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="viewer-last-refresh">
+		<item-type>DateTime</item-type>
+		<label>Last Refresh</label>
+		<description>Time of the last verified viewer response</description>
+		<state readOnly="true"/>
+	</channel-type>
+
 	<channel-type id="armprofile-state">
 		<item-type>String</item-type>
 		<label>Profile State</label>
@@ -1862,4 +1984,681 @@
 		<state readOnly="true"/>
 	</channel-type>
 
+
+	<channel-type id="protect-connected">
+		<item-type>Switch</item-type>
+		<label>Connected</label>
+		<description>Connection state reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-last-refresh" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Last Refresh</label>
+		<description>Time of the last successful full read from Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-last-seen" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Last Seen</label>
+		<description>Time the recorder last observed this device</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-connected-since" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Connected Since</label>
+		<description>Connected Since reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-last-disconnect" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Last Disconnect</label>
+		<description>Last Disconnect reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-firmware" advanced="true">
+		<item-type>String</item-type>
+		<label>Firmware</label>
+		<description>Firmware reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-firmware-status" advanced="true">
+		<item-type>String</item-type>
+		<label>Firmware Status</label>
+		<description>Firmware Status reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-updating" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Updating</label>
+		<description>Updating reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-model" advanced="true">
+		<item-type>String</item-type>
+		<label>Model</label>
+		<description>Model reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-device-name" advanced="true">
+		<item-type>String</item-type>
+		<label>Device Name</label>
+		<description>Device Name reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-battery-low" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Battery Low</label>
+		<description>Battery Low reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-radio-quality" advanced="true">
+		<item-type>Number</item-type>
+		<label>Radio Quality</label>
+		<description>Radio Quality reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-radio-rssi" advanced="true">
+		<item-type>Number</item-type>
+		<label>Received Signal Strength (dBm)</label>
+		<description>Received Signal Strength (dBm) reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-radio-snr" advanced="true">
+		<item-type>Number</item-type>
+		<label>Signal to Noise Ratio (dB)</label>
+		<description>Signal to Noise Ratio (dB) reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-connection-type" advanced="true">
+		<item-type>String</item-type>
+		<label>Connection Type</label>
+		<description>Connection Type reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-led-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>LED Enabled</label>
+		<description>LED Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-button-pressed-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Button Pressed At</label>
+		<description>Button Pressed At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-reporting-interval" advanced="true">
+		<item-type>Number</item-type>
+		<label>Update Interval (s)</label>
+		<description>Update Interval (s) reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-mounted-incorrectly" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Mounted Incorrectly</label>
+		<description>Mounted Incorrectly reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-mount" advanced="true">
+		<item-type>String</item-type>
+		<label>Mount</label>
+		<description>Mount reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-test-mode" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Test Mode</label>
+		<description>Test Mode reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-tamper-pending" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Tamper Pending</label>
+		<description>Retained tamper flag, independent of the event latch</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-tamper-time" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Tamper Time</label>
+		<description>Tamper Time reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-tamper-result" advanced="true">
+		<item-type>String</item-type>
+		<label>Tamper Acknowledgement Result</label>
+		<description>Event epoch in milliseconds followed by a pipe and the verification outcome</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-acknowledge-tamper" advanced="true">
+		<item-type>String</item-type>
+		<label>Acknowledge Matching Tamper</label>
+		<description>Send the retained tamper epoch in milliseconds for a verified disarmed intrusion sensor</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="protect-open-changed-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Open Changed At</label>
+		<description>Open Changed At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-motion-active" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Motion Active</label>
+		<description>Motion Active reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-motion-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Motion At</label>
+		<description>Motion At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-motion-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Motion Enabled</label>
+		<description>Motion Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-motion-sensitivity" advanced="true">
+		<item-type>Number</item-type>
+		<label>Motion Sensitivity</label>
+		<description>Motion Sensitivity reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-motion-sensitivity-armed" advanced="true">
+		<item-type>Number</item-type>
+		<label>Motion Sensitivity Armed</label>
+		<description>Motion Sensitivity Armed reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-glass-break-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Glass Break At</label>
+		<description>Glass Break At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-glass-break-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Glass Break Enabled</label>
+		<description>Glass Break Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-glass-break-sensitivity" advanced="true">
+		<item-type>Number</item-type>
+		<label>Glass Break Sensitivity</label>
+		<description>Glass Break Sensitivity reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-glass-break-sensitivity-armed" advanced="true">
+		<item-type>Number</item-type>
+		<label>Glass Break Sensitivity Armed</label>
+		<description>Glass Break Sensitivity Armed reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-alarm-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Alarm At</label>
+		<description>Alarm At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-alarm-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Alarm Enabled</label>
+		<description>Alarm Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-extreme-value-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Extreme Value At</label>
+		<description>Extreme Value At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-leak-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Leak At</label>
+		<description>Leak At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-external-leak-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>External Leak At</label>
+		<description>External Leak At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-leak-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Leak Enabled</label>
+		<description>Leak Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-external-leak-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>External Leak Enabled</label>
+		<description>External Leak Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-temperature-status" advanced="true">
+		<item-type>String</item-type>
+		<label>Temperature Status</label>
+		<description>Temperature Status reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-humidity-status" advanced="true">
+		<item-type>String</item-type>
+		<label>Humidity Status</label>
+		<description>Humidity Status reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-light-status" advanced="true">
+		<item-type>String</item-type>
+		<label>Light Status</label>
+		<description>Light Status reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-ready" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Smoke Ready</label>
+		<description>Smoke and CO sensing is ready</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Smoke Enabled</label>
+		<description>Smoke Enabled reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-alarm" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Smoke Alarm</label>
+		<description>Smoke Alarm reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-co-alarm" advanced="true">
+		<item-type>Switch</item-type>
+		<label>CO Alarm</label>
+		<description>Carbon monoxide alarm reported by the detector</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-alarm-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Smoke Alarm At</label>
+		<description>Smoke Alarm At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-co-alarm-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>CO Alarm At</label>
+		<description>CO Alarm At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-fault" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Smoke Sensor Fault</label>
+		<description>Smoke Sensor Fault reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-co-fault" advanced="true">
+		<item-type>Switch</item-type>
+		<label>CO Sensor Fault</label>
+		<description>CO Sensor Fault reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-clean" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Clean Smoke Detector</label>
+		<description>Clean Smoke Detector reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-end-of-life" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Detector End of Life</label>
+		<description>Detector End of Life reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-testing" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Smoke Testing</label>
+		<description>Smoke Testing reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-alarm-silenced" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Alarm Silenced</label>
+		<description>Detector alarm has been silenced</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-trouble-hushed" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Trouble Hushed</label>
+		<description>Trouble Hushed reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-smoke-battery-low" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Smoke Battery Low</label>
+		<description>Smoke Battery Low reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-aqi" advanced="true">
+		<item-type>Number</item-type>
+		<label>Air Quality Index</label>
+		<description>Air Quality Index reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-co2" advanced="true">
+		<item-type>Number</item-type>
+		<label>CO2</label>
+		<description>CO2 reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-voc" advanced="true">
+		<item-type>Number</item-type>
+		<label>VOC</label>
+		<description>VOC reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-tvoc" advanced="true">
+		<item-type>Number</item-type>
+		<label>TVOC</label>
+		<description>TVOC reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-pm1" advanced="true">
+		<item-type>Number</item-type>
+		<label>PM1</label>
+		<description>PM1 reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-pm25" advanced="true">
+		<item-type>Number</item-type>
+		<label>PM2.5</label>
+		<description>PM2.5 reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-pm10" advanced="true">
+		<item-type>Number</item-type>
+		<label>PM10</label>
+		<description>PM10 reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-nox" advanced="true">
+		<item-type>Number</item-type>
+		<label>NOX</label>
+		<description>NOX reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-sounding" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Sounding</label>
+		<description>Siren is currently sounding</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-activated-at" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Activated At</label>
+		<description>Activated At reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-volume" advanced="true">
+		<item-type>Number</item-type>
+		<label>Volume</label>
+		<description>Volume reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-battery" advanced="true">
+		<item-type>Number</item-type>
+		<label>Battery</label>
+		<description>Battery reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-input" advanced="true">
+		<item-type>String</item-type>
+		<label>Input</label>
+		<description>Input reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-sound-on-input" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Sound On Input</label>
+		<description>Sound On Input reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-light-on-input" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Light On Input</label>
+		<description>Light On Input reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-alarm-hub" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Alarm Hub</label>
+		<description>Alarm Hub reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-title" advanced="true">
+		<item-type>String</item-type>
+		<label>Title</label>
+		<description>Title reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-entry-delay" advanced="true">
+		<item-type>Number</item-type>
+		<label>Entry Delay (s)</label>
+		<description>Entry Delay (s) reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-exit-delay" advanced="true">
+		<item-type>Number</item-type>
+		<label>Exit Delay (s)</label>
+		<description>Exit Delay (s) reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-state-since" advanced="true">
+		<item-type>String</item-type>
+		<label>State Since</label>
+		<description>State Since reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-arm-without-pin" advanced="true">
+		<item-type>Switch</item-type>
+		<label>May Arm Without PIN</label>
+		<description>May Arm Without PIN reported by Protect</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-sensor-count" advanced="true">
+		<item-type>Number</item-type>
+		<label>Unique Sensors</label>
+		<description>Distinct intrusion sensors across the resolved entry, motion, glass break and tamper scopes</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-entry-count" advanced="true">
+		<item-type>Number</item-type>
+		<label>Entry Count</label>
+		<description>Distinct sensors in the entry scope</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-motion-count" advanced="true">
+		<item-type>Number</item-type>
+		<label>Motion Count</label>
+		<description>Distinct sensors in the motion scope</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-glass-break-count" advanced="true">
+		<item-type>Number</item-type>
+		<label>Glass Break Count</label>
+		<description>Distinct sensors in the glass break scope</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-tamper-count" advanced="true">
+		<item-type>Number</item-type>
+		<label>Tamper Count</label>
+		<description>Distinct sensors in the tamper scope</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-alarm-feed-connected" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Alarm Stream Connected</label>
+		<description>Connection state of the shared Protect alarm event subscription</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-last-breach" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Last Observed Breach</label>
+		<description>Most recent breach of this profile observed on the event stream since the binding started</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-monitoring-status" advanced="true">
+		<item-type>String</item-type>
+		<label>Monitoring Service Status</label>
+		<description>Controller-reported Noonlight integration status, independent of individual rule links</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-coverage-valid" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Coverage Valid</label>
+		<description>All linked inclusion rules were resolved to known sensors</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-entry-sensors" advanced="true">
+		<item-type>String</item-type>
+		<label>Entry Sensors</label>
+		<description>Comma-separated Protect sensor IDs included in this profile for Entry Sensors</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-motion-sensors" advanced="true">
+		<item-type>String</item-type>
+		<label>Motion Sensors</label>
+		<description>Comma-separated Protect sensor IDs included in this profile for Motion Sensors</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-glass-break-sensors" advanced="true">
+		<item-type>String</item-type>
+		<label>Glass Break Sensors</label>
+		<description>Comma-separated Protect sensor IDs included in this profile for Glass Break Sensors</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-tamper-sensors" advanced="true">
+		<item-type>String</item-type>
+		<label>Tamper Sensors</label>
+		<description>Comma-separated Protect sensor IDs included in this profile for Tamper Sensors</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="protect-coverage-refresh" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Coverage Refresh</label>
+		<description>Time the inclusion rules were last verified</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="protect-siren-alarm-signal" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Alarm Signal</label>
+		<description>Send ON for five seconds or OFF to stop the siren</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="protect-siren-set-volume" advanced="true">
+		<item-type>Number</item-type>
+		<label>Set Siren Volume</label>
+		<description>Set the persistent siren volume from 1 to 100 percent</description>
+		<state min="1" max="100" step="1"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="protect-siren-command-result" advanced="true">
+		<item-type>String</item-type>
+		<label>Siren Command Result</label>
+		<description>Operation, outcome and time in epoch milliseconds separated by vertical bars</description>
+		<state readOnly="true"/>
+	</channel-type>
 </thing:thing-descriptions>

@@ -141,6 +141,60 @@
 	</thing-type>
 
 	<!-- Sensor Thing -->
+	<thing-type id="viewer" listed="false">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="nvr"/>
+		</supported-bridge-type-refs>
+		<label>UniFi Protect Intercom Viewer</label>
+		<description>Protect-managed intercom viewer and alarm keypad</description>
+		<channels>
+			<channel id="system-volume" typeId="viewer-system-volume"/>
+			<channel id="call-volume" typeId="viewer-call-volume"/>
+			<channel id="brightness" typeId="viewer-brightness"/>
+			<channel id="auto-brightness" typeId="viewer-auto-brightness"/>
+			<channel id="weather" typeId="viewer-weather"/>
+			<channel id="camera-feeds" typeId="viewer-camera-feeds"/>
+			<channel id="continuous-monitoring" typeId="viewer-continuous-monitoring"/>
+			<channel id="connected" typeId="viewer-connected"/>
+			<channel id="arm-control" typeId="viewer-arm-control"/>
+			<channel id="arm-profile-count" typeId="viewer-arm-profile-count"/>
+			<channel id="camera-count" typeId="viewer-camera-count"/>
+			<channel id="firmware" typeId="viewer-firmware"/>
+			<channel id="firmware-status" typeId="viewer-firmware-status"/>
+			<channel id="updating" typeId="viewer-updating"/>
+			<channel id="arm-blocked" typeId="viewer-arm-blocked"/>
+			<channel id="stream-limit" typeId="viewer-stream-limit"/>
+			<channel id="last-seen" typeId="viewer-last-seen"/>
+			<channel id="last-refresh" typeId="viewer-last-refresh"/>
+		</channels>
+		<representation-property>deviceId</representation-property>
+		<config-description>
+			<parameter name="deviceId" type="text" required="true">
+				<label>Device ID</label>
+				<description>Viewer identifier from Protect</description>
+			</parameter>
+			<parameter name="allowCommands" type="boolean" required="false">
+				<label>Allow Settings Changes</label>
+				<description>Permit explicit commands on supported viewer settings</description>
+				<default>false</default>
+			</parameter>
+			<parameter name="alarmProfileIds" type="text" required="false">
+				<label>Volume Guard Profiles</label>
+				<description>Optional comma-separated list of all NVR alarm profile IDs for guarded system volume</description>
+			</parameter>
+			<parameter name="armedVolume" type="integer" required="false" min="0" max="100">
+				<label>Armed Volume</label>
+				<description>Permitted system volume when a guarded profile is armed</description>
+				<default>100</default>
+			</parameter>
+			<parameter name="disarmedVolume" type="integer" required="false" min="0" max="100">
+				<label>Disarmed Volume</label>
+				<description>Permitted system volume when all guarded profiles are disarmed</description>
+				<default>1</default>
+			</parameter>
+		</config-description>
+	</thing-type>
+
 	<thing-type id="armprofile" listed="false">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="nvr"/>
@@ -153,6 +207,26 @@
 			<channel id="linked-alarms" typeId="armprofile-linked-alarms"/>
 			<channel id="has-pin" typeId="armprofile-has-pin"/>
 			<channel id="transition-due" typeId="armprofile-transition-due"/>
+			<channel id="title" typeId="protect-title"/>
+			<channel id="entry-delay" typeId="protect-entry-delay"/>
+			<channel id="exit-delay" typeId="protect-exit-delay"/>
+			<channel id="state-since" typeId="protect-state-since"/>
+			<channel id="arm-without-pin" typeId="protect-arm-without-pin"/>
+			<channel id="last-refresh" typeId="protect-last-refresh"/>
+			<channel id="coverage-valid" typeId="protect-coverage-valid"/>
+			<channel id="entry-sensors" typeId="protect-entry-sensors"/>
+			<channel id="motion-sensors" typeId="protect-motion-sensors"/>
+			<channel id="glass-break-sensors" typeId="protect-glass-break-sensors"/>
+			<channel id="tamper-sensors" typeId="protect-tamper-sensors"/>
+			<channel id="coverage-refresh" typeId="protect-coverage-refresh"/>
+			<channel id="sensor-count" typeId="protect-sensor-count"/>
+			<channel id="entry-count" typeId="protect-entry-count"/>
+			<channel id="motion-count" typeId="protect-motion-count"/>
+			<channel id="glass-break-count" typeId="protect-glass-break-count"/>
+			<channel id="tamper-count" typeId="protect-tamper-count"/>
+			<channel id="alarm-feed-connected" typeId="protect-alarm-feed-connected"/>
+			<channel id="last-breach" typeId="protect-last-breach"/>
+			<channel id="monitoring-status" typeId="protect-monitoring-status"/>
 		</channels>
 		<representation-property>deviceId</representation-property>
 		<config-description>
@@ -163,6 +237,11 @@
 			<parameter name="allowCommands" type="boolean" required="false">
 				<label>Allow Alarm Commands</label>
 				<description>Allow linked items to arm and disarm this profile. Enable only on an access-controlled system.</description>
+				<default>false</default>
+			</parameter>
+			<parameter name="readCoverage" type="boolean">
+				<label>Read Profile Coverage</label>
+				<description>Read linked sensor membership using the console alarm manager</description>
 				<default>false</default>
 			</parameter>
 		</config-description>
@@ -189,6 +268,73 @@
 			<channel id="tamper" typeId="tamper"/>
 			<channel id="opened" typeId="opened"/>
 			<channel id="closed" typeId="closed"/>
+			<channel id="connected" typeId="protect-connected"/>
+			<channel id="last-refresh" typeId="protect-last-refresh"/>
+			<channel id="last-seen" typeId="protect-last-seen"/>
+			<channel id="connected-since" typeId="protect-connected-since"/>
+			<channel id="last-disconnect" typeId="protect-last-disconnect"/>
+			<channel id="firmware" typeId="protect-firmware"/>
+			<channel id="firmware-status" typeId="protect-firmware-status"/>
+			<channel id="updating" typeId="protect-updating"/>
+			<channel id="model" typeId="protect-model"/>
+			<channel id="device-name" typeId="protect-device-name"/>
+			<channel id="battery-low" typeId="protect-battery-low"/>
+			<channel id="radio-quality" typeId="protect-radio-quality"/>
+			<channel id="radio-rssi" typeId="protect-radio-rssi"/>
+			<channel id="radio-snr" typeId="protect-radio-snr"/>
+			<channel id="connection-type" typeId="protect-connection-type"/>
+			<channel id="led-enabled" typeId="protect-led-enabled"/>
+			<channel id="button-pressed-at" typeId="protect-button-pressed-at"/>
+			<channel id="reporting-interval" typeId="protect-reporting-interval"/>
+			<channel id="mounted-incorrectly" typeId="protect-mounted-incorrectly"/>
+			<channel id="mount" typeId="protect-mount"/>
+			<channel id="test-mode" typeId="protect-test-mode"/>
+			<channel id="tamper-pending" typeId="protect-tamper-pending"/>
+			<channel id="tamper-time" typeId="protect-tamper-time"/>
+			<channel id="tamper-result" typeId="protect-tamper-result"/>
+			<channel id="acknowledge-tamper" typeId="protect-acknowledge-tamper"/>
+			<channel id="open-changed-at" typeId="protect-open-changed-at"/>
+			<channel id="motion-active" typeId="protect-motion-active"/>
+			<channel id="motion-at" typeId="protect-motion-at"/>
+			<channel id="motion-enabled" typeId="protect-motion-enabled"/>
+			<channel id="motion-sensitivity" typeId="protect-motion-sensitivity"/>
+			<channel id="motion-sensitivity-armed" typeId="protect-motion-sensitivity-armed"/>
+			<channel id="glass-break-at" typeId="protect-glass-break-at"/>
+			<channel id="glass-break-enabled" typeId="protect-glass-break-enabled"/>
+			<channel id="glass-break-sensitivity" typeId="protect-glass-break-sensitivity"/>
+			<channel id="glass-break-sensitivity-armed" typeId="protect-glass-break-sensitivity-armed"/>
+			<channel id="alarm-at" typeId="protect-alarm-at"/>
+			<channel id="alarm-enabled" typeId="protect-alarm-enabled"/>
+			<channel id="extreme-value-at" typeId="protect-extreme-value-at"/>
+			<channel id="leak-at" typeId="protect-leak-at"/>
+			<channel id="external-leak-at" typeId="protect-external-leak-at"/>
+			<channel id="leak-enabled" typeId="protect-leak-enabled"/>
+			<channel id="external-leak-enabled" typeId="protect-external-leak-enabled"/>
+			<channel id="temperature-status" typeId="protect-temperature-status"/>
+			<channel id="humidity-status" typeId="protect-humidity-status"/>
+			<channel id="light-status" typeId="protect-light-status"/>
+			<channel id="smoke-ready" typeId="protect-smoke-ready"/>
+			<channel id="smoke-enabled" typeId="protect-smoke-enabled"/>
+			<channel id="smoke-alarm" typeId="protect-smoke-alarm"/>
+			<channel id="co-alarm" typeId="protect-co-alarm"/>
+			<channel id="smoke-alarm-at" typeId="protect-smoke-alarm-at"/>
+			<channel id="co-alarm-at" typeId="protect-co-alarm-at"/>
+			<channel id="smoke-fault" typeId="protect-smoke-fault"/>
+			<channel id="co-fault" typeId="protect-co-fault"/>
+			<channel id="smoke-clean" typeId="protect-smoke-clean"/>
+			<channel id="smoke-end-of-life" typeId="protect-smoke-end-of-life"/>
+			<channel id="smoke-testing" typeId="protect-smoke-testing"/>
+			<channel id="alarm-silenced" typeId="protect-alarm-silenced"/>
+			<channel id="trouble-hushed" typeId="protect-trouble-hushed"/>
+			<channel id="smoke-battery-low" typeId="protect-smoke-battery-low"/>
+			<channel id="aqi" typeId="protect-aqi"/>
+			<channel id="co2" typeId="protect-co2"/>
+			<channel id="voc" typeId="protect-voc"/>
+			<channel id="tvoc" typeId="protect-tvoc"/>
+			<channel id="pm1" typeId="protect-pm1"/>
+			<channel id="pm25" typeId="protect-pm25"/>
+			<channel id="pm10" typeId="protect-pm10"/>
+			<channel id="nox" typeId="protect-nox"/>
 		</channels>
 		<properties>
 			<property name="deviceId">Unique device identifier</property>
@@ -205,6 +351,11 @@
 			<parameter name="deviceId" type="text" required="true">
 				<label>Device ID</label>
 				<description>Unique device identifier</description>
+			</parameter>
+			<parameter name="allowTamperAcknowledgement" type="boolean">
+				<label>Allow Tamper Acknowledgement</label>
+				<description>Accept a matching event timestamp only for eligible intrusion sensors while all profiles are disarmed</description>
+				<default>false</default>
 			</parameter>
 		</config-description>
 	</thing-type>
@@ -270,4 +421,118 @@
 		</config-description>
 	</thing-type>
 
+
+	<thing-type id="siren" listed="false">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="nvr"/>
+		</supported-bridge-type-refs>
+		<label>UniFi Protect Siren</label>
+		<description>Protect siren with optional manual signal and volume controls</description>
+		<channels>
+			<channel id="connected" typeId="protect-connected"/>
+			<channel id="last-refresh" typeId="protect-last-refresh"/>
+			<channel id="last-seen" typeId="protect-last-seen"/>
+			<channel id="connected-since" typeId="protect-connected-since"/>
+			<channel id="last-disconnect" typeId="protect-last-disconnect"/>
+			<channel id="firmware" typeId="protect-firmware"/>
+			<channel id="firmware-status" typeId="protect-firmware-status"/>
+			<channel id="updating" typeId="protect-updating"/>
+			<channel id="model" typeId="protect-model"/>
+			<channel id="device-name" typeId="protect-device-name"/>
+			<channel id="battery-low" typeId="protect-battery-low"/>
+			<channel id="radio-quality" typeId="protect-radio-quality"/>
+			<channel id="radio-rssi" typeId="protect-radio-rssi"/>
+			<channel id="radio-snr" typeId="protect-radio-snr"/>
+			<channel id="connection-type" typeId="protect-connection-type"/>
+			<channel id="led-enabled" typeId="protect-led-enabled"/>
+			<channel id="button-pressed-at" typeId="protect-button-pressed-at"/>
+			<channel id="sounding" typeId="protect-sounding"/>
+			<channel id="activated-at" typeId="protect-activated-at"/>
+			<channel id="volume" typeId="protect-volume"/>
+			<channel id="battery" typeId="protect-battery"/>
+			<channel id="input" typeId="protect-input"/>
+			<channel id="sound-on-input" typeId="protect-sound-on-input"/>
+			<channel id="light-on-input" typeId="protect-light-on-input"/>
+			<channel id="alarm-signal" typeId="protect-siren-alarm-signal"/>
+			<channel id="set-volume" typeId="protect-siren-set-volume"/>
+			<channel id="command-result" typeId="protect-siren-command-result"/>
+		</channels>
+		<representation-property>deviceId</representation-property>
+		<config-description>
+			<parameter name="deviceId" type="text" required="true">
+				<label>Device ID</label>
+				<description>Unique device identifier</description>
+			</parameter>
+			<parameter name="allowCommands" type="boolean" required="false">
+				<label>Allow Siren Commands</label>
+				<description>Permit manual siren operations through trusted linked Items when all profiles are disarmed</description>
+				<default>false</default>
+			</parameter>
+			<parameter name="alarmProfileIds" type="text" required="false">
+				<label>Alarm Profiles</label>
+				<description>Comma-separated IDs of all expected alarm profiles, empty for none</description>
+
+			</parameter>
+			<parameter name="smokeSensorIds" type="text" required="false">
+				<label>Smoke and CO Sensors</label>
+				<description>Comma-separated IDs of all expected enabled smoke and CO sensors, empty for none</description>
+
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="linkstation" listed="false">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="nvr"/>
+		</supported-bridge-type-refs>
+		<label>UniFi Protect Link Station</label>
+		<description>Read-only monitoring for a Protect link station</description>
+		<channels>
+			<channel id="connected" typeId="protect-connected"/>
+			<channel id="last-refresh" typeId="protect-last-refresh"/>
+			<channel id="last-seen" typeId="protect-last-seen"/>
+			<channel id="connected-since" typeId="protect-connected-since"/>
+			<channel id="last-disconnect" typeId="protect-last-disconnect"/>
+			<channel id="firmware" typeId="protect-firmware"/>
+			<channel id="firmware-status" typeId="protect-firmware-status"/>
+			<channel id="updating" typeId="protect-updating"/>
+			<channel id="model" typeId="protect-model"/>
+			<channel id="device-name" typeId="protect-device-name"/>
+			<channel id="alarm-hub" typeId="protect-alarm-hub"/>
+		</channels>
+		<representation-property>deviceId</representation-property>
+		<config-description>
+			<parameter name="deviceId" type="text" required="true">
+				<label>Device ID</label>
+				<description>Unique device identifier</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="radio" listed="false">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="nvr"/>
+		</supported-bridge-type-refs>
+		<label>UniFi Protect Radio Bridge</label>
+		<description>Read-only monitoring for a Protect radio bridge</description>
+		<channels>
+			<channel id="connected" typeId="protect-connected"/>
+			<channel id="last-refresh" typeId="protect-last-refresh"/>
+			<channel id="last-seen" typeId="protect-last-seen"/>
+			<channel id="connected-since" typeId="protect-connected-since"/>
+			<channel id="last-disconnect" typeId="protect-last-disconnect"/>
+			<channel id="firmware" typeId="protect-firmware"/>
+			<channel id="firmware-status" typeId="protect-firmware-status"/>
+			<channel id="updating" typeId="protect-updating"/>
+			<channel id="model" typeId="protect-model"/>
+			<channel id="device-name" typeId="protect-device-name"/>
+		</channels>
+		<representation-property>deviceId</representation-property>
+		<config-description>
+			<parameter name="deviceId" type="text" required="true">
+				<label>Device ID</label>
+				<description>Unique device identifier</description>
+			</parameter>
+		</config-description>
+	</thing-type>
 </thing:thing-descriptions>

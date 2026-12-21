@@ -31,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.unifi.internal.api.UniFiSession;
 import org.openhab.binding.unifi.internal.handler.UniFiControllerBridgeHandler;
+import org.openhab.binding.unifi.internal.protect.api.hybrid.UniFiProtectHybridClient;
+import org.openhab.binding.unifi.internal.protect.api.pub.client.UniFiProtectPublicClient;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ThingStatus;
@@ -198,5 +200,43 @@ class UnifiProtectNVRInitializationTest {
     private void verifyTokenValidationReached() {
         verify(callback).statusUpdated(eq(nvr), eq(new ThingStatusInfo(ThingStatus.OFFLINE,
                 ThingStatusDetail.CONFIGURATION_ERROR, "API token required when auto-manage is disabled")));
+    }
+
+    @Test
+    void subscriptionGenerationsExpireOnDisposal() {
+        assertTrue(handler.isCurrentSubscription(true, 0));
+        assertFalse(handler.isCurrentSubscription(false, 1));
+        handler.dispose();
+        assertFalse(handler.isCurrentSubscription(true, 0));
+        assertFalse(handler.isCurrentSubscription(false, 0));
+    }
+
+    @Test
+    void eventDisconnectDoesNotTearDownDeviceAndAlarmStreams() throws Exception {
+        UniFiProtectHybridClient client = mock(UniFiProtectHybridClient.class);
+        UniFiProtectPublicClient pub = mock(UniFiProtectPublicClient.class);
+        when(client.getPublicClient()).thenReturn(pub);
+        when(pub.subscribeEvents(any(), any(), any(), any(), any()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        var field = UnifiProtectNVRHandler.class.getDeclaredField("apiClient");
+        field.setAccessible(true);
+        field.set(handler, client);
+        handler.recoverSubscription(client, true, 0, 1006);
+        handler.recoverSubscription(client, true, 0, 1006);
+        verify(pub, timeout(5000).times(1)).subscribeEvents(any(), any(), any(), any(), any());
+        verify(client, never()).close();
+        verify(pub, never()).subscribeDevices(any(), any(), any(), any(), any(), any());
+        assertTrue(handler.isCurrentSubscription(false, 0));
+        assertTrue(handler.isCurrentSubscription(true, 2));
+    }
+
+    @Test
+    void missingCoverageRetriesWithoutPollingHealthyProfilesContinuously() {
+        long second = java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
+        assertTrue(UnifiProtectNVRHandler.coverageDue(second, 0, true));
+        assertFalse(UnifiProtectNVRHandler.coverageDue(5 * second, second, true));
+        assertTrue(UnifiProtectNVRHandler.coverageDue(6 * second, second, true));
+        assertFalse(UnifiProtectNVRHandler.coverageDue(60 * second, second, false));
+        assertTrue(UnifiProtectNVRHandler.coverageDue(61 * second, second, false));
     }
 }

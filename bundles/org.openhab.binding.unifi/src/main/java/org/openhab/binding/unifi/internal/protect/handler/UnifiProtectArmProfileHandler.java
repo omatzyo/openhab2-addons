@@ -26,6 +26,7 @@ import org.openhab.binding.unifi.internal.protect.api.hybrid.UniFiProtectHybridC
 import org.openhab.binding.unifi.internal.protect.api.pub.client.UniFiProtectPublicClient;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.ExternalArmProfile;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.ExternalArmProfile.State;
+import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
@@ -40,6 +41,8 @@ import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
 
+import com.google.gson.JsonArray;
+
 /**
  * A single external Alarm Security profile. Only explicit commands can change the armed state.
  *
@@ -47,8 +50,9 @@ import org.openhab.core.types.UnDefType;
  */
 @NonNullByDefault
 public class UnifiProtectArmProfileHandler extends BaseThingHandler {
-    private static final List<String> CHANNELS = List.of("state", "armed", "linked-alarms", "has-pin",
-            "transition-due");
+    private static final List<String> CHANNELS = List.of("state", "armed", "linked-alarms", "has-pin", "transition-due",
+            "title", "state-since", "entry-delay", "exit-delay", "arm-without-pin", "last-refresh",
+            "alarm-feed-connected", "last-breach", "monitoring-status");
     private final AtomicBoolean busy = new AtomicBoolean();
     private @Nullable ScheduledFuture<?> job;
     private long generation;
@@ -175,6 +179,14 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
             synchronized (this) {
                 if (running && generation == token && api.equals(client())) {
                     publish(profile);
+                    if (isLinked("alarm-feed-connected") || isLinked("last-breach")) {
+                        var stream = api.alarmUpdates();
+                        updateState("alarm-feed-connected", OnOffType.from(stream.connected()));
+                        if (profile.id().equals(stream.profile()) && stream.breachedAt() > 0) {
+                            updateState("last-breach",
+                                    new DateTimeType(java.time.Instant.ofEpochMilli(stream.breachedAt())));
+                        }
+                    }
                 }
             }
         } catch (IOException | RuntimeException e) {
@@ -206,7 +218,77 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
         };
     }
 
+    private List<String> linked = List.of();
+    private volatile long validUntil;
+
+    boolean needsCoverage(long now) {
+        return validUntil == 0 || now > validUntil;
+    }
+
+    private void noCoverage() {
+        validUntil = 0;
+        updateState("sensor-count", UnDefType.UNDEF);
+        for (var kind : List.of("entry", "motion", "glass-break", "tamper")) {
+            updateState(kind + "-count", UnDefType.UNDEF);
+        }
+        for (var kind : List.of("entry", "motion", "glass-break", "tamper"))
+            updateState(kind + "-sensors", UnDefType.UNDEF);
+        updateState("coverage-refresh", UnDefType.UNDEF);
+        updateState("coverage-valid", OnOffType.OFF);
+    }
+
+    static int distinctSensors(java.util.Collection<String> groups) {
+        return (int) groups.stream().flatMap(group -> java.util.Arrays.stream(group.split(",")))
+                .filter(id -> !id.isBlank()).distinct().count();
+    }
+
+    boolean readsMonitoring() {
+        return isLinked("monitoring-status");
+    }
+
+    synchronized void monitoring(@Nullable String value) {
+        if (running && readsMonitoring()) {
+            updateState("monitoring-status",
+                    value == null || "unknown".equals(value) ? UnDefType.UNDEF : new StringType(value));
+        }
+    }
+
+    synchronized void coverage(@Nullable JsonArray rules, java.util.Map<String, String> devices) {
+        if (!running)
+            return;
+        try {
+            if (rules == null || getThing().getStatus() != ThingStatus.ONLINE) {
+                noCoverage();
+                return;
+            }
+            var values = ProtectTelemetry.scope(rules, linked, devices);
+            values.forEach((k, v) -> {
+                updateState(k, new StringType(v));
+                updateState(k.replace("-sensors", "-count"), new DecimalType(distinctSensors(List.of(v))));
+            });
+            updateState("sensor-count", new DecimalType(distinctSensors(values.values())));
+            validUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(130);
+            updateState("coverage-refresh", new DateTimeType(java.time.Instant.now()));
+            updateState("coverage-valid", OnOffType.ON);
+        } catch (RuntimeException e) {
+            noCoverage();
+        }
+    }
+
     private void publish(ExternalArmProfile profile) {
+        if (!linked.equals(profile.alarmIds()) || validUntil != 0 && System.nanoTime() > validUntil) {
+            linked = profile.alarmIds();
+            noCoverage();
+        }
+        updateState("title", new StringType(profile.title()));
+        var since = profile.since();
+        updateState("state-since", since == null ? UnDefType.UNDEF : new StringType(since));
+        var entry = profile.entryDelay();
+        var exit = profile.exitDelay();
+        var without = profile.armWithoutPin();
+        updateState("arm-without-pin", without == null ? UnDefType.UNDEF : OnOffType.from(without));
+        updateState("entry-delay", entry == null ? UnDefType.UNDEF : new DecimalType(entry));
+        updateState("exit-delay", exit == null ? UnDefType.UNDEF : new DecimalType(exit));
         updateState("state", new StringType(profile.state().name()));
         updateState("armed", armed(profile.state()));
         updateState("linked-alarms", new DecimalType(profile.alarmIds().size()));
@@ -214,10 +296,12 @@ public class UnifiProtectArmProfileHandler extends BaseThingHandler {
         updateState("has-pin", pin == null ? UnDefType.UNDEF : pin ? OnOffType.ON : OnOffType.OFF);
         String due = profile.statePromotionDueAt();
         updateState("transition-due", due == null || due.isBlank() ? UnDefType.UNDEF : new StringType(due));
+        updateState("last-refresh", new DateTimeType(java.time.Instant.now()));
         updateStatus(ThingStatus.ONLINE);
     }
 
     private void unavailable(ThingStatusDetail detail) {
+        noCoverage();
         for (String channel : CHANNELS) {
             updateState(channel, UnDefType.UNDEF);
         }

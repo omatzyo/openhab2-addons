@@ -28,7 +28,15 @@ import com.google.gson.annotations.SerializedName;
 @NonNullByDefault
 public record ExternalArmProfile(String id, String title, @SerializedName("alarm_ids") List<String> alarmIds,
         State state, @SerializedName("has_pin") @Nullable Boolean hasPin,
-        @SerializedName("state_promotion_due_at") @Nullable String statePromotionDueAt) {
+        @SerializedName("state_promotion_due_at") @Nullable String statePromotionDueAt,
+        @SerializedName("activation_delay") @Nullable Integer exitDelay,
+        @SerializedName("deactivation_delay") @Nullable Integer entryDelay,
+        @SerializedName("state_set_at") @Nullable String since,
+        @SerializedName("arms_without_pin") @Nullable Boolean armWithoutPin) {
+    public ExternalArmProfile(String id, String title, List<String> alarmIds, State state, @Nullable Boolean hasPin,
+            @Nullable String due) {
+        this(id, title, alarmIds, state, hasPin, due, null, null, null, null);
+    }
 
     public enum State {
         @SerializedName("disarmed")
