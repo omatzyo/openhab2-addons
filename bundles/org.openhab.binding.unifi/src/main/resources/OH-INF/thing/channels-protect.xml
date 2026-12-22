@@ -2811,6 +2811,13 @@
 		<state readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="protect-backup-status" advanced="true">
+		<item-type>String</item-type>
+		<label>Cellular Backup Status</label>
+		<description>Gateway cellular and failover state from the same Protect snapshot</description>
+		<state readOnly="true"/>
+	</channel-type>
+
 	<channel-type id="protect-failover-active" advanced="true">
 		<item-type>Switch</item-type>
 		<label>Failover Active</label>

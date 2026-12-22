@@ -434,3 +434,27 @@ end
 1. Check that cancelled arming leaves the Viewer quiet and that call volume stays unchanged.
 1. During planned maintenance, wait for fresh reads after reconnect. Treat old or undefined data as unknown. Preserve genuine breach, tamper, smoke and CO alerts.
 1. If an optional channel stays undefined, verify device capability, permissions and firmware before changing any rule. Never replay alarm commands to repair a stale display.
+
+## Cellular backup and independent checks
+
+Link a String Item to the read-only `backup-status` channel on a SuperLink gateway.
+The channel uses a single full Protect reading and requires both cellular and failover flags.
+
+| Value | Meaning |
+| --- | --- |
+| `CELLULAR_ACTIVE` | The gateway reports cellular connected and failover active. |
+| `CELLULAR_CONNECTED` | Cellular is connected with failover inactive. |
+| `CELLULAR_DISCONNECTED` | Cellular is disconnected with failover inactive. This can occur in standby. |
+| `FAILOVER_WITHOUT_CELLULAR` | Failover is active and cellular reports disconnected. |
+| `UNDEF` | The gateway is offline, a required flag is unavailable, or a partial update awaits a full reading. |
+
+Use `last-refresh` to limit the age of a reading. Treat lost controller access as unknown.
+A gateway reading or an active monitoring subscription cannot confirm that a monitoring provider received an event.
+
+### UniFi Site Manager API
+
+The binding reads Protect locally and requires no Site Manager credential.
+An independent observer can query the Protect bridge through the UniFi Cloud Connector.
+Keep its result and observation time in separate Items so a cloud outage cannot affect local alarm operation.
+Site Manager device inventory has a separate update timestamp. It cannot establish live cellular connectivity.
+A Connector request depends on access to the console. Confirm independent outage reporting on the actual hardware before relying on it.

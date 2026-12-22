@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.ExternalArmProfile;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
@@ -184,5 +185,36 @@ class ProtectTelemetryTest {
         row.addProperty("state", "CONNECTED");
         row.remove("sirenStatus");
         assertFalse(UnifiProtectAccessoryHandler.matches(change, row, "hall"));
+    }
+
+    @Test
+    void cellularSummaryRequiresOneConnectedSnapshot() {
+        Map<String, State> out = new HashMap<>();
+        var row = JsonParser.parseString("""
+                {"state":"CONNECTED","cellular":{"isConnected":true},"failover":{"isActive":true}}
+                """).getAsJsonObject();
+        for (String expected : List.of("CELLULAR_ACTIVE", "FAILOVER_WITHOUT_CELLULAR", "CELLULAR_CONNECTED",
+                "CELLULAR_DISCONNECTED")) {
+            row.getAsJsonObject("cellular").addProperty("isConnected",
+                    expected.equals("CELLULAR_ACTIVE") || expected.equals("CELLULAR_CONNECTED"));
+            row.getAsJsonObject("failover").addProperty("isActive",
+                    expected.equals("CELLULAR_ACTIVE") || expected.equals("FAILOVER_WITHOUT_CELLULAR"));
+            ProtectTelemetry.publish("linkstation", row, true, false, out::put);
+            assertEquals(new StringType(expected), out.get("backup-status"));
+        }
+        ProtectTelemetry.publish("linkstation", new JsonObject(), false, false, out::put);
+        assertEquals(new StringType("CELLULAR_DISCONNECTED"), out.get("backup-status"));
+        ProtectTelemetry.publish("linkstation", row, false, false, out::put);
+        assertEquals(UnDefType.UNDEF, out.get("backup-status"));
+        row.addProperty("state", "DISCONNECTED");
+        ProtectTelemetry.publish("linkstation", row, true, false, out::put);
+        assertEquals(UnDefType.UNDEF, out.get("backup-status"));
+        row.addProperty("state", "CONNECTED");
+        row.getAsJsonObject("cellular").addProperty("isConnected", "true");
+        ProtectTelemetry.publish("linkstation", row, true, false, out::put);
+        assertEquals(UnDefType.UNDEF, out.get("backup-status"));
+        row.remove("cellular");
+        ProtectTelemetry.publish("linkstation", row, true, false, out::put);
+        assertEquals(UnDefType.UNDEF, out.get("backup-status"));
     }
 }

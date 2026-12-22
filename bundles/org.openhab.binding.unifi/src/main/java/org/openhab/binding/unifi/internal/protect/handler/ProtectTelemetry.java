@@ -253,6 +253,9 @@ final class ProtectTelemetry {
                 sink.accept(f.id, UnDefType.UNDEF);
             }
         }
+        if ("linkstation".equals(type) && (full || offline || d.has("cellular") || d.has("failover"))) {
+            sink.accept("backup-status", offline || !full ? UnDefType.UNDEF : backupStatus(d));
+        }
         if (full && "linkstation".equals(type)) {
             for (String terminal : List.of("input", "output")) {
                 sink.accept("hub-" + terminal + "s",
@@ -261,6 +264,19 @@ final class ProtectTelemetry {
         }
         if (full)
             sink.accept("last-refresh", new DateTimeType(Instant.now()));
+    }
+
+    private static State backupStatus(JsonObject row) {
+        var cellular = field(row, "cellular.isConnected");
+        var failover = field(row, "failover.isActive");
+        if (cellular == null || !cellular.isJsonPrimitive() || !cellular.getAsJsonPrimitive().isBoolean()
+                || failover == null || !failover.isJsonPrimitive() || !failover.getAsJsonPrimitive().isBoolean()) {
+            return UnDefType.UNDEF;
+        }
+        if (failover.getAsBoolean()) {
+            return new StringType(cellular.getAsBoolean() ? "CELLULAR_ACTIVE" : "FAILOVER_WITHOUT_CELLULAR");
+        }
+        return new StringType(cellular.getAsBoolean() ? "CELLULAR_CONNECTED" : "CELLULAR_DISCONNECTED");
     }
 
     private static State terminals(JsonObject row, String kind) {

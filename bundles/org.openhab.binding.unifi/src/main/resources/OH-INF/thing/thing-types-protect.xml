@@ -536,6 +536,7 @@
 			<channel id="cellular-signal" typeId="protect-cellular-signal"/>
 			<channel id="cellular-quality" typeId="protect-cellular-quality"/>
 			<channel id="cellular-carrier" typeId="protect-cellular-carrier"/>
+			<channel id="backup-status" typeId="protect-backup-status"/>
 			<channel id="failover-active" typeId="protect-failover-active"/>
 			<channel id="hub-armed" typeId="protect-hub-armed"/>
 			<channel id="hub-battery" typeId="protect-hub-battery"/>
