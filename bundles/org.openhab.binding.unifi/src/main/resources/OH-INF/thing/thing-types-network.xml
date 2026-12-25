@@ -137,6 +137,469 @@
 		<config-description-ref uri="thing-type:unifi:client"/>
 	</thing-type>
 
+	<thing-type id="pduPro">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="controller"/>
+		</supported-bridge-type-refs>
+		<label>UniFi Power Distribution Pro</label>
+		<description>AC and USB outlet monitoring for the USP-PDU-Pro.</description>
+		<channels>
+			<channel id="status" typeId="pduStatus">
+				<label>PDU status</label>
+			</channel>
+			<channel id="seen" typeId="pduSeen">
+				<label>Last seen</label>
+			</channel>
+			<channel id="total" typeId="pduTotal">
+				<label>AC load</label>
+			</channel>
+			<channel id="budget" typeId="pduBudget">
+				<label>AC budget</label>
+			</channel>
+			<channel id="outlet01-name" typeId="pduName">
+				<label>Outlet 01 Name</label>
+			</channel>
+			<channel id="outlet01-relay" typeId="pduRelay">
+				<label>Outlet 01 Outlet state</label>
+			</channel>
+			<channel id="outlet02-name" typeId="pduName">
+				<label>Outlet 02 Name</label>
+			</channel>
+			<channel id="outlet02-relay" typeId="pduRelay">
+				<label>Outlet 02 Outlet state</label>
+			</channel>
+			<channel id="outlet03-name" typeId="pduName">
+				<label>Outlet 03 Name</label>
+			</channel>
+			<channel id="outlet03-relay" typeId="pduRelay">
+				<label>Outlet 03 Outlet state</label>
+			</channel>
+			<channel id="outlet04-name" typeId="pduName">
+				<label>Outlet 04 Name</label>
+			</channel>
+			<channel id="outlet04-relay" typeId="pduRelay">
+				<label>Outlet 04 Outlet state</label>
+			</channel>
+			<channel id="outlet05-name" typeId="pduName">
+				<label>Outlet 05 Name</label>
+			</channel>
+			<channel id="outlet05-relay" typeId="pduRelay">
+				<label>Outlet 05 Outlet state</label>
+			</channel>
+			<channel id="outlet05-power" typeId="pduPower">
+				<label>Outlet 05 Power</label>
+			</channel>
+			<channel id="outlet05-voltage" typeId="pduVoltage">
+				<label>Outlet 05 Voltage</label>
+			</channel>
+			<channel id="outlet05-current" typeId="pduCurrent">
+				<label>Outlet 05 Current</label>
+			</channel>
+			<channel id="outlet05-factor" typeId="pduFactor">
+				<label>Outlet 05 Power factor</label>
+			</channel>
+			<channel id="outlet06-name" typeId="pduName">
+				<label>Outlet 06 Name</label>
+			</channel>
+			<channel id="outlet06-relay" typeId="pduRelay">
+				<label>Outlet 06 Outlet state</label>
+			</channel>
+			<channel id="outlet06-power" typeId="pduPower">
+				<label>Outlet 06 Power</label>
+			</channel>
+			<channel id="outlet06-voltage" typeId="pduVoltage">
+				<label>Outlet 06 Voltage</label>
+			</channel>
+			<channel id="outlet06-current" typeId="pduCurrent">
+				<label>Outlet 06 Current</label>
+			</channel>
+			<channel id="outlet06-factor" typeId="pduFactor">
+				<label>Outlet 06 Power factor</label>
+			</channel>
+			<channel id="outlet07-name" typeId="pduName">
+				<label>Outlet 07 Name</label>
+			</channel>
+			<channel id="outlet07-relay" typeId="pduRelay">
+				<label>Outlet 07 Outlet state</label>
+			</channel>
+			<channel id="outlet07-power" typeId="pduPower">
+				<label>Outlet 07 Power</label>
+			</channel>
+			<channel id="outlet07-voltage" typeId="pduVoltage">
+				<label>Outlet 07 Voltage</label>
+			</channel>
+			<channel id="outlet07-current" typeId="pduCurrent">
+				<label>Outlet 07 Current</label>
+			</channel>
+			<channel id="outlet07-factor" typeId="pduFactor">
+				<label>Outlet 07 Power factor</label>
+			</channel>
+			<channel id="outlet08-name" typeId="pduName">
+				<label>Outlet 08 Name</label>
+			</channel>
+			<channel id="outlet08-relay" typeId="pduRelay">
+				<label>Outlet 08 Outlet state</label>
+			</channel>
+			<channel id="outlet08-power" typeId="pduPower">
+				<label>Outlet 08 Power</label>
+			</channel>
+			<channel id="outlet08-voltage" typeId="pduVoltage">
+				<label>Outlet 08 Voltage</label>
+			</channel>
+			<channel id="outlet08-current" typeId="pduCurrent">
+				<label>Outlet 08 Current</label>
+			</channel>
+			<channel id="outlet08-factor" typeId="pduFactor">
+				<label>Outlet 08 Power factor</label>
+			</channel>
+			<channel id="outlet09-name" typeId="pduName">
+				<label>Outlet 09 Name</label>
+			</channel>
+			<channel id="outlet09-relay" typeId="pduRelay">
+				<label>Outlet 09 Outlet state</label>
+			</channel>
+			<channel id="outlet09-power" typeId="pduPower">
+				<label>Outlet 09 Power</label>
+			</channel>
+			<channel id="outlet09-voltage" typeId="pduVoltage">
+				<label>Outlet 09 Voltage</label>
+			</channel>
+			<channel id="outlet09-current" typeId="pduCurrent">
+				<label>Outlet 09 Current</label>
+			</channel>
+			<channel id="outlet09-factor" typeId="pduFactor">
+				<label>Outlet 09 Power factor</label>
+			</channel>
+			<channel id="outlet10-name" typeId="pduName">
+				<label>Outlet 10 Name</label>
+			</channel>
+			<channel id="outlet10-relay" typeId="pduRelay">
+				<label>Outlet 10 Outlet state</label>
+			</channel>
+			<channel id="outlet10-power" typeId="pduPower">
+				<label>Outlet 10 Power</label>
+			</channel>
+			<channel id="outlet10-voltage" typeId="pduVoltage">
+				<label>Outlet 10 Voltage</label>
+			</channel>
+			<channel id="outlet10-current" typeId="pduCurrent">
+				<label>Outlet 10 Current</label>
+			</channel>
+			<channel id="outlet10-factor" typeId="pduFactor">
+				<label>Outlet 10 Power factor</label>
+			</channel>
+			<channel id="outlet11-name" typeId="pduName">
+				<label>Outlet 11 Name</label>
+			</channel>
+			<channel id="outlet11-relay" typeId="pduRelay">
+				<label>Outlet 11 Outlet state</label>
+			</channel>
+			<channel id="outlet11-power" typeId="pduPower">
+				<label>Outlet 11 Power</label>
+			</channel>
+			<channel id="outlet11-voltage" typeId="pduVoltage">
+				<label>Outlet 11 Voltage</label>
+			</channel>
+			<channel id="outlet11-current" typeId="pduCurrent">
+				<label>Outlet 11 Current</label>
+			</channel>
+			<channel id="outlet11-factor" typeId="pduFactor">
+				<label>Outlet 11 Power factor</label>
+			</channel>
+			<channel id="outlet12-name" typeId="pduName">
+				<label>Outlet 12 Name</label>
+			</channel>
+			<channel id="outlet12-relay" typeId="pduRelay">
+				<label>Outlet 12 Outlet state</label>
+			</channel>
+			<channel id="outlet12-power" typeId="pduPower">
+				<label>Outlet 12 Power</label>
+			</channel>
+			<channel id="outlet12-voltage" typeId="pduVoltage">
+				<label>Outlet 12 Voltage</label>
+			</channel>
+			<channel id="outlet12-current" typeId="pduCurrent">
+				<label>Outlet 12 Current</label>
+			</channel>
+			<channel id="outlet12-factor" typeId="pduFactor">
+				<label>Outlet 12 Power factor</label>
+			</channel>
+			<channel id="outlet13-name" typeId="pduName">
+				<label>Outlet 13 Name</label>
+			</channel>
+			<channel id="outlet13-relay" typeId="pduRelay">
+				<label>Outlet 13 Outlet state</label>
+			</channel>
+			<channel id="outlet13-power" typeId="pduPower">
+				<label>Outlet 13 Power</label>
+			</channel>
+			<channel id="outlet13-voltage" typeId="pduVoltage">
+				<label>Outlet 13 Voltage</label>
+			</channel>
+			<channel id="outlet13-current" typeId="pduCurrent">
+				<label>Outlet 13 Current</label>
+			</channel>
+			<channel id="outlet13-factor" typeId="pduFactor">
+				<label>Outlet 13 Power factor</label>
+			</channel>
+			<channel id="outlet14-name" typeId="pduName">
+				<label>Outlet 14 Name</label>
+			</channel>
+			<channel id="outlet14-relay" typeId="pduRelay">
+				<label>Outlet 14 Outlet state</label>
+			</channel>
+			<channel id="outlet14-power" typeId="pduPower">
+				<label>Outlet 14 Power</label>
+			</channel>
+			<channel id="outlet14-voltage" typeId="pduVoltage">
+				<label>Outlet 14 Voltage</label>
+			</channel>
+			<channel id="outlet14-current" typeId="pduCurrent">
+				<label>Outlet 14 Current</label>
+			</channel>
+			<channel id="outlet14-factor" typeId="pduFactor">
+				<label>Outlet 14 Power factor</label>
+			</channel>
+			<channel id="outlet15-name" typeId="pduName">
+				<label>Outlet 15 Name</label>
+			</channel>
+			<channel id="outlet15-relay" typeId="pduRelay">
+				<label>Outlet 15 Outlet state</label>
+			</channel>
+			<channel id="outlet15-power" typeId="pduPower">
+				<label>Outlet 15 Power</label>
+			</channel>
+			<channel id="outlet15-voltage" typeId="pduVoltage">
+				<label>Outlet 15 Voltage</label>
+			</channel>
+			<channel id="outlet15-current" typeId="pduCurrent">
+				<label>Outlet 15 Current</label>
+			</channel>
+			<channel id="outlet15-factor" typeId="pduFactor">
+				<label>Outlet 15 Power factor</label>
+			</channel>
+			<channel id="outlet16-name" typeId="pduName">
+				<label>Outlet 16 Name</label>
+			</channel>
+			<channel id="outlet16-relay" typeId="pduRelay">
+				<label>Outlet 16 Outlet state</label>
+			</channel>
+			<channel id="outlet16-power" typeId="pduPower">
+				<label>Outlet 16 Power</label>
+			</channel>
+			<channel id="outlet16-voltage" typeId="pduVoltage">
+				<label>Outlet 16 Voltage</label>
+			</channel>
+			<channel id="outlet16-current" typeId="pduCurrent">
+				<label>Outlet 16 Current</label>
+			</channel>
+			<channel id="outlet16-factor" typeId="pduFactor">
+				<label>Outlet 16 Power factor</label>
+			</channel>
+			<channel id="outlet17-name" typeId="pduName">
+				<label>Outlet 17 Name</label>
+			</channel>
+			<channel id="outlet17-relay" typeId="pduRelay">
+				<label>Outlet 17 Outlet state</label>
+			</channel>
+			<channel id="outlet17-power" typeId="pduPower">
+				<label>Outlet 17 Power</label>
+			</channel>
+			<channel id="outlet17-voltage" typeId="pduVoltage">
+				<label>Outlet 17 Voltage</label>
+			</channel>
+			<channel id="outlet17-current" typeId="pduCurrent">
+				<label>Outlet 17 Current</label>
+			</channel>
+			<channel id="outlet17-factor" typeId="pduFactor">
+				<label>Outlet 17 Power factor</label>
+			</channel>
+			<channel id="outlet18-name" typeId="pduName">
+				<label>Outlet 18 Name</label>
+			</channel>
+			<channel id="outlet18-relay" typeId="pduRelay">
+				<label>Outlet 18 Outlet state</label>
+			</channel>
+			<channel id="outlet18-power" typeId="pduPower">
+				<label>Outlet 18 Power</label>
+			</channel>
+			<channel id="outlet18-voltage" typeId="pduVoltage">
+				<label>Outlet 18 Voltage</label>
+			</channel>
+			<channel id="outlet18-current" typeId="pduCurrent">
+				<label>Outlet 18 Current</label>
+			</channel>
+			<channel id="outlet18-factor" typeId="pduFactor">
+				<label>Outlet 18 Power factor</label>
+			</channel>
+			<channel id="outlet19-name" typeId="pduName">
+				<label>Outlet 19 Name</label>
+			</channel>
+			<channel id="outlet19-relay" typeId="pduRelay">
+				<label>Outlet 19 Outlet state</label>
+			</channel>
+			<channel id="outlet19-power" typeId="pduPower">
+				<label>Outlet 19 Power</label>
+			</channel>
+			<channel id="outlet19-voltage" typeId="pduVoltage">
+				<label>Outlet 19 Voltage</label>
+			</channel>
+			<channel id="outlet19-current" typeId="pduCurrent">
+				<label>Outlet 19 Current</label>
+			</channel>
+			<channel id="outlet19-factor" typeId="pduFactor">
+				<label>Outlet 19 Power factor</label>
+			</channel>
+			<channel id="outlet20-name" typeId="pduName">
+				<label>Outlet 20 Name</label>
+			</channel>
+			<channel id="outlet20-relay" typeId="pduRelay">
+				<label>Outlet 20 Outlet state</label>
+			</channel>
+			<channel id="outlet20-power" typeId="pduPower">
+				<label>Outlet 20 Power</label>
+			</channel>
+			<channel id="outlet20-voltage" typeId="pduVoltage">
+				<label>Outlet 20 Voltage</label>
+			</channel>
+			<channel id="outlet20-current" typeId="pduCurrent">
+				<label>Outlet 20 Current</label>
+			</channel>
+			<channel id="outlet20-factor" typeId="pduFactor">
+				<label>Outlet 20 Power factor</label>
+			</channel>
+			<channel id="result" typeId="pduResult">
+				<label>Last control request</label>
+			</channel>
+			<channel id="outlet01-unlock" typeId="pduUnlock">
+				<label>Outlet 01 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet02-unlock" typeId="pduUnlock">
+				<label>Outlet 02 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet03-unlock" typeId="pduUnlock">
+				<label>Outlet 03 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet04-unlock" typeId="pduUnlock">
+				<label>Outlet 04 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet05-unlock" typeId="pduUnlock">
+				<label>Outlet 05 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet06-unlock" typeId="pduUnlock">
+				<label>Outlet 06 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet07-unlock" typeId="pduUnlock">
+				<label>Outlet 07 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet08-unlock" typeId="pduUnlock">
+				<label>Outlet 08 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet09-unlock" typeId="pduUnlock">
+				<label>Outlet 09 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet10-unlock" typeId="pduUnlock">
+				<label>Outlet 10 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet11-unlock" typeId="pduUnlock">
+				<label>Outlet 11 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet12-unlock" typeId="pduUnlock">
+				<label>Outlet 12 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet13-unlock" typeId="pduUnlock">
+				<label>Outlet 13 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet14-unlock" typeId="pduUnlock">
+				<label>Outlet 14 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet15-unlock" typeId="pduUnlock">
+				<label>Outlet 15 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet16-unlock" typeId="pduUnlock">
+				<label>Outlet 16 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet17-unlock" typeId="pduUnlock">
+				<label>Outlet 17 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet18-unlock" typeId="pduUnlock">
+				<label>Outlet 18 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet19-unlock" typeId="pduUnlock">
+				<label>Outlet 19 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet20-unlock" typeId="pduUnlock">
+				<label>Outlet 20 Enable off confirmation</label>
+			</channel>
+			<channel id="outlet01-cycle" typeId="pduCycle">
+				<label>Outlet 01 Power cycle</label>
+			</channel>
+			<channel id="outlet02-cycle" typeId="pduCycle">
+				<label>Outlet 02 Power cycle</label>
+			</channel>
+			<channel id="outlet03-cycle" typeId="pduCycle">
+				<label>Outlet 03 Power cycle</label>
+			</channel>
+			<channel id="outlet04-cycle" typeId="pduCycle">
+				<label>Outlet 04 Power cycle</label>
+			</channel>
+			<channel id="outlet05-cycle" typeId="pduCycle">
+				<label>Outlet 05 Power cycle</label>
+			</channel>
+			<channel id="outlet06-cycle" typeId="pduCycle">
+				<label>Outlet 06 Power cycle</label>
+			</channel>
+			<channel id="outlet07-cycle" typeId="pduCycle">
+				<label>Outlet 07 Power cycle</label>
+			</channel>
+			<channel id="outlet08-cycle" typeId="pduCycle">
+				<label>Outlet 08 Power cycle</label>
+			</channel>
+			<channel id="outlet09-cycle" typeId="pduCycle">
+				<label>Outlet 09 Power cycle</label>
+			</channel>
+			<channel id="outlet10-cycle" typeId="pduCycle">
+				<label>Outlet 10 Power cycle</label>
+			</channel>
+			<channel id="outlet11-cycle" typeId="pduCycle">
+				<label>Outlet 11 Power cycle</label>
+			</channel>
+			<channel id="outlet12-cycle" typeId="pduCycle">
+				<label>Outlet 12 Power cycle</label>
+			</channel>
+			<channel id="outlet13-cycle" typeId="pduCycle">
+				<label>Outlet 13 Power cycle</label>
+			</channel>
+			<channel id="outlet14-cycle" typeId="pduCycle">
+				<label>Outlet 14 Power cycle</label>
+			</channel>
+			<channel id="outlet15-cycle" typeId="pduCycle">
+				<label>Outlet 15 Power cycle</label>
+			</channel>
+			<channel id="outlet16-cycle" typeId="pduCycle">
+				<label>Outlet 16 Power cycle</label>
+			</channel>
+			<channel id="outlet17-cycle" typeId="pduCycle">
+				<label>Outlet 17 Power cycle</label>
+			</channel>
+			<channel id="outlet18-cycle" typeId="pduCycle">
+				<label>Outlet 18 Power cycle</label>
+			</channel>
+			<channel id="outlet19-cycle" typeId="pduCycle">
+				<label>Outlet 19 Power cycle</label>
+			</channel>
+			<channel id="outlet20-cycle" typeId="pduCycle">
+				<label>Outlet 20 Power cycle</label>
+			</channel>
+		</channels>
+		<config-description>
+			<parameter name="macAddress" type="text" required="true">
+				<label>PDU MAC Address</label>
+				<description>MAC address of the adopted PDU on this controller.</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
 	<thing-type id="poePort">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="controller"/>
@@ -533,4 +996,69 @@
 		<description>Enable status of the network</description>
 	</channel-type>
 
+	<channel-type id="pduStatus">
+		<item-type>String</item-type>
+		<label>PDU status</label>
+		<state pattern="%s" readOnly="true"/>
+	</channel-type>
+	<channel-type id="pduSeen">
+		<item-type>DateTime</item-type>
+		<label>Last seen</label>
+		<state pattern="%1$tH:%1$tM:%1$tS" readOnly="true"/>
+	</channel-type>
+	<channel-type id="pduTotal">
+		<item-type>Number:Power</item-type>
+		<label>AC load</label>
+		<state pattern="%.1f %unit%" readOnly="true"/>
+	</channel-type>
+	<channel-type id="pduBudget">
+		<item-type>Number:Power</item-type>
+		<label>AC budget</label>
+		<state pattern="%.0f %unit%" readOnly="true"/>
+	</channel-type>
+	<channel-type id="pduName">
+		<item-type>String</item-type>
+		<label>Name</label>
+		<state pattern="%s" readOnly="true"/>
+	</channel-type>
+	<channel-type id="pduRelay">
+		<item-type>Switch</item-type>
+		<label>Outlet state</label>
+		<state pattern="%s" readOnly="false"/>
+	</channel-type>
+	<channel-type id="pduPower">
+		<item-type>Number:Power</item-type>
+		<label>Power</label>
+		<state pattern="%.2f %unit%" readOnly="true"/>
+	</channel-type>
+	<channel-type id="pduVoltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Voltage</label>
+		<state pattern="%.2f %unit%" readOnly="true"/>
+	</channel-type>
+	<channel-type id="pduCurrent">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Current</label>
+		<state pattern="%.3f %unit%" readOnly="true"/>
+	</channel-type>
+	<channel-type id="pduFactor">
+		<item-type>Number</item-type>
+		<label>Power factor</label>
+		<state pattern="%.3f" readOnly="true"/>
+	</channel-type>
+	<channel-type id="pduUnlock">
+		<item-type>Switch</item-type>
+		<label>Enable off confirmation</label>
+		<state pattern="%s" readOnly="false"/>
+	</channel-type>
+	<channel-type id="pduCycle">
+		<item-type>String</item-type>
+		<label>Power cycle</label>
+		<state pattern="%s" readOnly="false"/>
+	</channel-type>
+	<channel-type id="pduResult">
+		<item-type>String</item-type>
+		<label>Last control request</label>
+		<state pattern="%s" readOnly="true"/>
+	</channel-type>
 </thing:thing-descriptions>

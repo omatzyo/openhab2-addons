@@ -13,7 +13,9 @@
 package org.openhab.binding.unifi.internal.network.api;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
@@ -50,6 +52,7 @@ import org.slf4j.LoggerFactory;
 import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 /**
@@ -64,6 +67,7 @@ import com.google.gson.JsonObject;
  * @author Hilbrand Bouwkamp - Added POEPort support, moved generic cache related code to cache object
  * @author Mark Herwege - Added guest vouchers
  * @author Dan Cunningham - Refactored onto shared parent bridge session
+ * @author Joseph Matz - Add PDU outlet controls
  * @author Arne Seime - Retry GET requests once after a server error
  */
 @NonNullByDefault
@@ -163,6 +167,132 @@ public class UniFiController {
         req.setBodyParameter("mac", client.getMac());
         executeRequest(req);
         refresh();
+    }
+
+    /**
+     * Re-read the complete device before changing a single override. Never replay a PUT,
+     * including when the controller did not return a usable response.
+     */
+    public boolean setPduOutlet(UniFiDevice expected, int index, boolean on, Instant deadline) throws UniFiException {
+        return controlOutlet(expected, index, on, false, deadline);
+    }
+
+    /** Submit a single device-managed outlet cycle. Never emulate this with separate off and on writes. */
+    public boolean cyclePduOutlet(UniFiDevice expected, int index, Instant deadline) throws UniFiException {
+        return controlOutlet(expected, index, false, true, deadline);
+    }
+
+    private synchronized boolean controlOutlet(UniFiDevice expected, int index, boolean on, boolean cycle,
+            Instant deadline) throws UniFiException {
+        var site = expected.getSite();
+        if (site == null || !site.getName().matches("[a-zA-Z0-9_-]+") || !Instant.now().isBefore(deadline)) {
+            return false;
+        }
+        String prefix = "/api/s/" + site.getName();
+        UniFiControllerRequest<JsonObject[]> read = newRequest(JsonObject[].class, HttpMethod.GET, gson);
+        read.setAPIPath(prefix + "/stat/device");
+        JsonObject[] devices = executeRequest(read);
+        if (devices == null) {
+            return false;
+        }
+        JsonObject selected = null;
+        for (JsonObject dev : devices) {
+            if (dev != null && dev.has("mac") && expected.getMac().equalsIgnoreCase(dev.get("mac").getAsString())) {
+                if (selected != null) {
+                    return false;
+                }
+                selected = dev;
+            }
+        }
+        if (selected == null) {
+            return false;
+        }
+        JsonArray overrides = preparePduChange(expected, selected, index, on, Instant.now());
+        if (overrides == null || !Instant.now().isBefore(deadline)) {
+            return false;
+        }
+        if (cycle) {
+            // The Network app addresses the PDU by MAC and the outlet by its one-based table index.
+            UniFiControllerRequest<Void> request = newRequest(Void.class, HttpMethod.POST, gson);
+            request.setAPIPath(prefix + "/cmd/devmgr");
+            request.setBodyParameter("cmd", "outlet-ctl");
+            request.setBodyParameter("mac", expected.getMac());
+            request.setBodyParameter("outlet_table", List.of(Map.of("index", index)));
+            request.execute();
+            return true;
+        }
+        UniFiControllerRequest<Void> write = newRequest(Void.class, HttpMethod.PUT, gson);
+        write.setAPIPath(prefix + "/rest/device/" + expected.getId());
+        write.setBodyParameter("outlet_overrides", overrides);
+        write.execute();
+        return true;
+    }
+
+    static @Nullable JsonArray preparePduChange(UniFiDevice expected, JsonObject dev, int index, boolean on,
+            Instant now) {
+        try {
+            if (!dev.keySet()
+                    .containsAll(List.of("model", "mac", "_id", "adopted", "state", "outlet_enabled", "last_seen",
+                            "outlet_table", "outlet_overrides"))
+                    || !dev.get("outlet_table").isJsonArray() || !dev.get("outlet_overrides").isJsonArray()) {
+                return null;
+            }
+            if (index < 1 || index > 20 || !"USPPDUP".equals(expected.getModel())
+                    || !expected.getModel().equals(dev.get("model").getAsString())
+                    || !expected.getMac().equalsIgnoreCase(dev.get("mac").getAsString())
+                    || !expected.getId().matches("[0-9a-f]{24}")
+                    || !expected.getId().equals(dev.get("_id").getAsString()) || !dev.get("adopted").getAsBoolean()
+                    || dev.get("state").getAsInt() != 1 || (dev.has("disabled") && dev.get("disabled").getAsBoolean())
+                    || !dev.get("outlet_enabled").getAsBoolean()) {
+                return null;
+            }
+            long age = now.getEpochSecond() - dev.get("last_seen").getAsLong();
+            JsonArray table = dev.getAsJsonArray("outlet_table");
+            JsonArray overrides = dev.getAsJsonArray("outlet_overrides").deepCopy();
+            if (age < -5 || age > 90 || table.size() != 20 || overrides.size() != 20
+                    || !overrides.equals(expected.getOutletOverrides())) {
+                return null;
+            }
+            Map<Integer, JsonObject> actual = new HashMap<>();
+            for (var element : table) {
+                JsonObject row = element.getAsJsonObject();
+                if (!row.keySet()
+                        .containsAll(List.of("index", "outlet_type", "relay_state", "cycle_enabled", "name"))) {
+                    return null;
+                }
+                int id = Integer.parseInt(row.get("index").getAsString());
+                if (id < 1 || id > 20 || row.get("outlet_type").getAsInt() != (id <= 4 ? 1 : 0)
+                        || actual.put(id, row) != null) {
+                    return null;
+                }
+            }
+            JsonObject target = null;
+            for (var element : overrides) {
+                JsonObject setting = element.getAsJsonObject();
+                if (!setting.keySet().containsAll(List.of("index", "relay_state", "cycle_enabled", "name"))) {
+                    return null;
+                }
+                int id = Integer.parseInt(setting.get("index").getAsString());
+                JsonObject outlet = actual.remove(id);
+                if (outlet == null || !setting.get("name").equals(outlet.get("name"))
+                        || !setting.get("relay_state").getAsJsonPrimitive().isBoolean()
+                        || !setting.get("relay_state").equals(outlet.get("relay_state"))
+                        || !setting.get("cycle_enabled").equals(outlet.get("cycle_enabled"))) {
+                    return null;
+                }
+                if (id == index) {
+                    target = setting;
+                }
+            }
+            if (!actual.isEmpty() || target == null || target.get("relay_state").getAsBoolean() == on) {
+                return null;
+            }
+            target.addProperty("relay_state", on);
+            return overrides;
+        } catch (IllegalStateException | IllegalArgumentException | UnsupportedOperationException
+                | ClassCastException e) {
+            return null;
+        }
     }
 
     public boolean poeMode(final UniFiDevice device, final List<JsonObject> data) throws UniFiException {

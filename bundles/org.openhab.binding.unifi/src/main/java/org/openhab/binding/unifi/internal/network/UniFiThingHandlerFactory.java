@@ -19,6 +19,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.unifi.internal.network.handler.UniFiAccessPointThingHandler;
 import org.openhab.binding.unifi.internal.network.handler.UniFiClientThingHandler;
 import org.openhab.binding.unifi.internal.network.handler.UniFiNetworkThingHandler;
+import org.openhab.binding.unifi.internal.network.handler.UniFiPduThingHandler;
 import org.openhab.binding.unifi.internal.network.handler.UniFiPoePortThingHandler;
 import org.openhab.binding.unifi.internal.network.handler.UniFiSiteThingHandler;
 import org.openhab.binding.unifi.internal.network.handler.UniFiWlanThingHandler;
@@ -58,6 +59,8 @@ public class UniFiThingHandlerFactory extends BaseThingHandlerFactory {
             return new UniFiWlanThingHandler(thing);
         } else if (THING_TYPE_WIRELESS_CLIENT.equals(thingTypeUID) || THING_TYPE_WIRED_CLIENT.equals(thingTypeUID)) {
             return new UniFiClientThingHandler(thing);
+        } else if (THING_TYPE_PDU.equals(thingTypeUID)) {
+            return new UniFiPduThingHandler(thing);
         } else if (THING_TYPE_POE_PORT.equals(thingTypeUID)) {
             return new UniFiPoePortThingHandler(thing);
         } else if (THING_TYPE_ACCESS_POINT.equals(thingTypeUID)) {

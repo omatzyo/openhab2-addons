@@ -18,6 +18,7 @@ import org.openhab.binding.unifi.internal.network.api.cache.UniFiControllerCache
 import org.openhab.binding.unifi.internal.network.api.util.UniFiTidyLowerCaseStringDeserializer;
 import org.openhab.binding.unifi.internal.network.api.util.UniFiTimestampDeserializer;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.annotations.JsonAdapter;
 import com.google.gson.annotations.SerializedName;
@@ -66,6 +67,28 @@ public class UniFiDevice implements HasId {
     private UniFiPortTable[] portTable;
 
     private JsonObject[] portOverrides;
+
+    private JsonElement outletOverrides;
+
+    public JsonElement getOutletOverrides() {
+        return outletOverrides;
+    }
+
+    private JsonElement outletTable;
+    private JsonElement outletAcPowerConsumption;
+    private JsonElement outletAcPowerBudget;
+
+    public JsonElement getOutletTable() {
+        return outletTable;
+    }
+
+    public JsonElement getOutletAcPowerConsumption() {
+        return outletAcPowerConsumption;
+    }
+
+    public JsonElement getOutletAcPowerBudget() {
+        return outletAcPowerBudget;
+    }
 
     private Boolean disabled;
 

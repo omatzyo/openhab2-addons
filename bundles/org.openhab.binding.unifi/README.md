@@ -40,7 +40,7 @@ Additional optional parameters:
 Configure a `unifi:controller` bridge, then attach things from any of the three product families to it.
 Each family has its own documentation:
 
-- [**UniFi Network**](doc/network.md) — wireless / wired clients, WLANs, PoE ports, access points, sites, vouchers.
+- [**UniFi Network**](doc/network.md) — wireless / wired clients, WLANs, PoE ports, PDU Pro outlets, access points, sites, vouchers.
 - [**UniFi Protect**](doc/protect.md) — cameras, floodlights, environmental sensors, doorbells, doorlocks, chimes.
 - [**UniFi Access**](doc/access.md) — doors, readers, door lock rules, emergency state, access events.
 

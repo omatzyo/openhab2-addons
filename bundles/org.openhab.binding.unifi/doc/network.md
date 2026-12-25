@@ -9,6 +9,7 @@ It is part of the UniFi binding family and requires the `unifi:controller` bridg
 - `wlan` - A wireless network. Control the Wi‑Fi network and provide easy access via QR code.
 - `wirelessClient` - Any wireless client connected to a UniFi wireless network
 - `wiredClient` - A wired client connected to the UniFi network
+- `pduPro` - A USP-PDU-Pro with 16 AC outlets and four USB ports
 - `poePort` - A PoE (Power over Ethernet) port on a UniFi switch
 - `accessPoint` - An access point managed by the UniFi controller software
 - `network` - A network managed by the UniFi controller software.
@@ -79,6 +80,15 @@ Additionally, you may use friendly site names as they appear in the controller U
 
 The `considerHome` parameter allows you to control how quickly the binding marks a client as away.
 For example, using the default of `180` (seconds), the binding will report a client as away as soon as `lastSeen` + `180` (seconds) < `now`.
+
+### `pduPro`
+
+Add the PDU manually as a child of the Network controller.
+The required `macAddress` is the MAC address of the adopted PDU.
+
+```java
+Thing unifi:pduPro:home:rack "Rack PDU" (unifi:controller:home) [ macAddress="02:00:00:00:00:01" ]
+```
 
 ### `poePort`
 
@@ -210,6 +220,50 @@ The `blocked` channel allows you to block / unblock a client via the controller.
 
 The `reconnect` channel allows you to force a client to reconnect.
 Sending `ON` to this channel will trigger a reconnect via the controller.
+
+### `pduPro`
+
+The PDU uses the controller's existing device refresh.
+The `status` (String) and `seen` (DateTime) channels report data quality and last contact.
+The `total` and `budget` channels report AC power and the AC power budget in watts.
+The `result` channel reports the last request. It does not confirm that the physical relay changed.
+
+Outlet channel IDs use the controller index with two digits, regardless of the order of the rows in the response.
+For example, `outlet05-power` measures the first AC outlet.
+Replace `NN` below with 01 through 04 for USB or 05 through 20 for AC.
+
+| Channel ID       | Item type                | Description                                             |
+| ---------------- | ------------------------ | ------------------------------------------------------- |
+| outletNN-name    | String                   | Controller name or a numbered fallback                  |
+| outletNN-relay   | Switch                   | Observed relay state and on/off control                 |
+| outletNN-unlock  | Switch                   | Authorize one off command on this outlet                |
+| outletNN-cycle   | String                   | Request, confirm or cancel a device-managed power cycle |
+| outletNN-power   | Number:Power             | AC power in W                                           |
+| outletNN-voltage | Number:ElectricPotential | AC voltage in V                                         |
+| outletNN-current | Number:ElectricCurrent   | AC current in A                                         |
+| outletNN-factor  | Number                   | AC power factor from 0 to 1                             |
+
+Missing readings become UNDEF. A duplicate or missing outlet index, an unexpected layout, a disconnected PDU or a contact older than 120 seconds invalidates the outlet readings.
+Use item expiry to cover interrupted controller communication.
+Disable automatic state prediction on control items so the relay reflects the observed device state.
+
+```java
+Switch RackRelay { channel="unifi:pduPro:home:rack:outlet05-relay", autoupdate="false" }
+Switch RackUnlock { channel="unifi:pduPro:home:rack:outlet05-unlock", autoupdate="false" }
+String RackCycle { channel="unifi:pduPro:home:rack:outlet05-cycle", autoupdate="false" }
+```
+
+To restore power, send ON to the relay.
+To turn power off, send ON to the matching unlock channel and then OFF to the relay within 30 seconds.
+Send OFF to the unlock channel to cancel.
+Powering off the controller, network or openHAB host can require local intervention to restore power.
+
+To cycle a powered outlet, send REQUEST to its cycle channel, then CONFIRM to that same channel within 30 seconds.
+Send CANCEL to leave the outlet on.
+Only one confirmation can be pending per Thing, and a cycle cannot authorize a permanent shutdown.
+The binding checks fresh controller data before dispatching a single native outlet command.
+It does not retry ambiguous writes and blocks repeat cycles on that outlet for 60 seconds after dispatch.
+Check the physical device before retrying if connectivity is interrupted.
 
 ### `poePort`
 
