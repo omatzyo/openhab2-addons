@@ -458,3 +458,42 @@ An independent observer can query the Protect bridge through the UniFi Cloud Con
 Keep its result and observation time in separate Items so a cloud outage cannot affect local alarm operation.
 Site Manager device inventory has a separate update timestamp. It cannot establish live cellular connectivity.
 A Connector request depends on access to the console. Confirm independent outage reporting on the actual hardware before relying on it.
+
+## Speaking notifications
+
+Add a `protectSpeaking` Thing under the UniFi controller that hosts Protect.
+This optional Thing needs the console Alarm Manager API and a controller account that can read profiles and notification rules.
+Use one owner per shared Speaking rule.
+Start with commands disabled.
+
+```java
+Thing unifi:protectSpeaking:console:rooms "Room speech" (unifi:controller:console) [
+    profileId="00000000-0000-4000-8000-000000000001",
+    sharedRuleId="00000000-0000-4000-8000-000000000002",
+    selectedCameras="000000000001,000000000002",
+    retainedCameras="000000000003",
+    allowCommands=false
+]
+```
+
+Use the external profile UUID, the shared notification UUID and two disjoint lists of camera MAC addresses.
+Each camera must have one individual Speaking rule.
+The shared rule must include all cameras or exactly the retained cameras.
+Use simple, noncritical Notify actions with explicit receivers.
+Compound rules, alarm profile membership, unexpected scopes and extra actions prevent changes.
+
+Link a Switch to `paused` with autoupdate disabled.
+After checking membership and normal delivery, set `allowCommands=true` to permit a rule to send ON while the configured profile is armed.
+ON pauses the selected individual notifications and limits the shared notification to retained cameras.
+OFF restores the individual notifications and the all-camera scope after that profile disarms.
+A command that disagrees with the current profile cannot change notification settings.
+The Thing leaves recording and detection enabled.
+It never changes arming or disarming.
+Before removing the Thing, restore delivery and verify the original settings in Protect.
+
+The channels `paused-count`, `camera-count` and `recipient-count` show the paused and selected camera counts and distinct recipient identifiers.
+Use `shared-restricted`, `profile-active`, `in-sync` and `last-refresh` to verify the result.
+A partial change leaves `paused` undefined and `in-sync` off.
+The binding reads back after changes and polls once a minute.
+A rule can request a refresh and retry outstanding differences after a connection failure.
+Use confirmed profile events and check freshness before sending commands.

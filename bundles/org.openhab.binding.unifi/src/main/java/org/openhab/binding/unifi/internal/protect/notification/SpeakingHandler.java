@@ -1,0 +1,190 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.unifi.internal.protect.notification;
+
+import java.util.List;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.library.types.DateTimeType;
+import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.UnDefType;
+
+/**
+ * Publishes confirmed delivery settings. An Item command must agree with a fresh profile read.
+ *
+ * @author Joseph Matz - Initial contribution
+ */
+@NonNullByDefault
+final class SpeakingHandler extends BaseThingHandler {
+    private static final List<String> CHANNELS = List.of("paused", "paused-count", "camera-count", "recipient-count",
+            "shared-restricted", "profile-active", "in-sync", "last-refresh");
+    private final AtomicBoolean busy = new AtomicBoolean();
+    private @Nullable ScheduledFuture<?> task;
+    private volatile long generation;
+    private volatile boolean running;
+
+    SpeakingHandler(Thing thing) {
+        super(thing);
+    }
+
+    private void stop() {
+        running = false;
+        generation++;
+        ScheduledFuture<?> job = task;
+        task = null;
+        if (job != null) {
+            job.cancel(false);
+        }
+    }
+
+    @Override
+    public synchronized void initialize() {
+        stop();
+        long token = generation;
+        running = true;
+        updateStatus(ThingStatus.UNKNOWN);
+        task = scheduler.scheduleWithFixedDelay(() -> refresh(token, null), 0, 60, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public synchronized void dispose() {
+        stop();
+        super.dispose();
+    }
+
+    @Override
+    public synchronized void bridgeStatusChanged(ThingStatusInfo info) {
+        if (running) {
+            initialize();
+        }
+    }
+
+    @Override
+    public void handleCommand(ChannelUID channel, Command command) {
+        long token = generation;
+        long sent = System.nanoTime();
+        if (command == RefreshType.REFRESH) {
+            scheduler.execute(() -> refresh(token, null));
+        } else if ("paused".equals(channel.getId()) && command instanceof OnOffType target
+                && Boolean.TRUE.equals(getConfig().get("allowCommands"))) {
+            scheduler.execute(() -> {
+                if (System.nanoTime() - sent < TimeUnit.SECONDS.toNanos(5)) {
+                    refresh(token, target);
+                }
+            });
+        }
+    }
+
+    private boolean valid(long token) {
+        Bridge bridge = getBridge();
+        return running && token == generation && bridge != null && bridge.getStatus() == ThingStatus.ONLINE;
+    }
+
+    private String config(String key) {
+        return String.valueOf(getConfig().get(key));
+    }
+
+    private void refresh(long token, @Nullable OnOffType command) {
+        if (!running || generation != token || !busy.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Bridge bridge = getBridge();
+            if (bridge == null || !valid(token)) {
+                fail(token, ThingStatusDetail.BRIDGE_OFFLINE);
+                return;
+            }
+            SpeakingPolicy policy = new SpeakingPolicy(config("profileId"), config("sharedRuleId"),
+                    config("selectedCameras"), config("retainedCameras"));
+            long start = System.nanoTime();
+            SpeakingClient client = new SpeakingClient(bridge,
+                    () -> valid(token) && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(35));
+            SpeakingPolicy.Snapshot snapshot = policy.inspect(client.rules());
+            boolean active = policy.active(client.profiles(), snapshot.ids());
+            if (command != null && active == (command == OnOffType.ON) && !snapshot.matches(active)
+                    && Boolean.TRUE.equals(getConfig().get("allowCommands"))) {
+                var before = snapshot;
+                for (var entry : before.paused().entrySet()) {
+                    if (entry.getValue() != active) {
+                        if (policy.active(client.profiles(), before.ids()) != active) {
+                            throw new IllegalStateException();
+                        }
+                        client.pause(entry.getKey(), active);
+                    }
+                }
+                snapshot = policy.inspect(client.rules());
+                if (!snapshot.definitions().equals(before.definitions())) {
+                    throw new IllegalStateException();
+                }
+                if (snapshot.restricted() != active) {
+                    if (policy.active(client.profiles(), snapshot.ids()) != active) {
+                        throw new IllegalStateException();
+                    }
+                    client.scope(snapshot.sharedId(), snapshot.sharedBody());
+                    snapshot = policy.inspect(client.rules());
+                }
+                if (!snapshot.definitions().equals(before.definitions()) || !snapshot.matches(active)) {
+                    throw new IllegalStateException();
+                }
+                active = policy.active(client.profiles(), snapshot.ids());
+            }
+            publish(token, snapshot, active);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            fail(token, ThingStatusDetail.COMMUNICATION_ERROR);
+        } catch (IllegalArgumentException e) {
+            fail(token, ThingStatusDetail.CONFIGURATION_ERROR);
+        } catch (Exception e) {
+            fail(token, ThingStatusDetail.COMMUNICATION_ERROR);
+        } finally {
+            busy.set(false);
+        }
+    }
+
+    private synchronized void fail(long token, ThingStatusDetail detail) {
+        if (running && token == generation) {
+            CHANNELS.forEach(id -> updateState(id, UnDefType.UNDEF));
+            updateStatus(detail);
+        }
+    }
+
+    private synchronized void publish(long token, SpeakingPolicy.Snapshot snapshot, boolean active) {
+        if (!valid(token)) {
+            return;
+        }
+        updateState("paused-count", new DecimalType(snapshot.count()));
+        updateState("camera-count", new DecimalType(snapshot.paused().size()));
+        updateState("recipient-count", new DecimalType(snapshot.recipients()));
+        updateState("shared-restricted", OnOffType.from(snapshot.restricted()));
+        updateState("profile-active", OnOffType.from(active));
+        updateState("paused",
+                snapshot.matches(true) ? OnOffType.ON : snapshot.matches(false) ? OnOffType.OFF : UnDefType.UNDEF);
+        updateState("in-sync", OnOffType.from(snapshot.matches(active)));
+        updateState("last-refresh", new DateTimeType(java.time.Instant.now()));
+        updateStatus(ThingStatus.ONLINE);
+    }
+}
