@@ -22,6 +22,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.storage.Storage;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -32,6 +33,9 @@ import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 
 /**
  * Publishes confirmed delivery settings. An Item command must agree with a fresh profile read.
@@ -47,8 +51,13 @@ final class SpeakingHandler extends BaseThingHandler {
     private volatile long generation;
     private volatile boolean running;
 
-    SpeakingHandler(Thing thing) {
+    private final Storage<String> saved;
+    private static final List<String> DETECTORS = List.of("detection-paused", "detection-enabled-count",
+            "detection-held-count");
+
+    SpeakingHandler(Thing thing, Storage<String> saved) {
         super(thing);
+        this.saved = saved;
     }
 
     private void stop() {
@@ -67,7 +76,7 @@ final class SpeakingHandler extends BaseThingHandler {
         long token = generation;
         running = true;
         updateStatus(ThingStatus.UNKNOWN);
-        task = scheduler.scheduleWithFixedDelay(() -> refresh(token, null), 0, 60, TimeUnit.SECONDS);
+        task = scheduler.scheduleWithFixedDelay(() -> refresh(token, null, true, false), 0, 60, TimeUnit.SECONDS);
     }
 
     @Override
@@ -88,12 +97,12 @@ final class SpeakingHandler extends BaseThingHandler {
         long token = generation;
         long sent = System.nanoTime();
         if (command == RefreshType.REFRESH) {
-            scheduler.execute(() -> refresh(token, null));
-        } else if ("paused".equals(channel.getId()) && command instanceof OnOffType target
-                && Boolean.TRUE.equals(getConfig().get("allowCommands"))) {
+            scheduler.execute(() -> refresh(token, null, false, false));
+        } else if (("paused".equals(channel.getId()) || "detection-paused".equals(channel.getId()))
+                && command instanceof OnOffType target && Boolean.TRUE.equals(getConfig().get("allowCommands"))) {
             scheduler.execute(() -> {
                 if (System.nanoTime() - sent < TimeUnit.SECONDS.toNanos(5)) {
-                    refresh(token, target);
+                    refresh(token, target, false, "detection-paused".equals(channel.getId()));
                 }
             });
         }
@@ -108,7 +117,7 @@ final class SpeakingHandler extends BaseThingHandler {
         return String.valueOf(getConfig().get(key));
     }
 
-    private void refresh(long token, @Nullable OnOffType command) {
+    private void refresh(long token, @Nullable OnOffType command, boolean periodic, boolean detectionOnly) {
         if (!running || generation != token || !busy.compareAndSet(false, true)) {
             return;
         }
@@ -125,7 +134,12 @@ final class SpeakingHandler extends BaseThingHandler {
                     () -> valid(token) && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(35));
             SpeakingPolicy.Snapshot snapshot = policy.inspect(client.rules());
             boolean active = policy.active(client.profiles(), snapshot.ids());
-            if (command != null && active == (command == OnOffType.ON) && !snapshot.matches(active)
+            if (Boolean.TRUE.equals(getConfig().get("manageDetection"))) {
+                boolean write = Boolean.TRUE.equals(getConfig().get("allowCommands"))
+                        && (periodic || (command != null && active == (command == OnOffType.ON)));
+                detectors(token, client, policy, snapshot, active, write);
+            }
+            if (!detectionOnly && command != null && active == (command == OnOffType.ON) && !snapshot.matches(active)
                     && Boolean.TRUE.equals(getConfig().get("allowCommands"))) {
                 var before = snapshot;
                 for (var entry : before.paused().entrySet()) {
@@ -165,8 +179,50 @@ final class SpeakingHandler extends BaseThingHandler {
         }
     }
 
+    private void detectors(long token, SpeakingClient client, SpeakingPolicy policy, SpeakingPolicy.Snapshot snapshot,
+            boolean active, boolean write) throws InterruptedException {
+        try {
+            var detection = new SpeakingDetection(saved, SpeakingPolicy.cameras(config("selectedCameras")));
+            var result = detection.reconcile(new SpeakingDetection.Access() {
+                @Override
+                public JsonArray cameras() throws Exception {
+                    return client.cameras();
+                }
+
+                @Override
+                public boolean active() throws Exception {
+                    return policy.active(client.profiles(), snapshot.ids());
+                }
+
+                @Override
+                public void update(String id, JsonObject body) throws Exception {
+                    if (!valid(token) || !Boolean.TRUE.equals(getConfig().get("manageDetection"))
+                            || !Boolean.TRUE.equals(getConfig().get("allowCommands"))) {
+                        throw new IllegalStateException();
+                    }
+                    client.detection(id, body);
+                }
+            }, active, write);
+            if (valid(token)) {
+                updateState("detection-enabled-count", new DecimalType(result.enabled()));
+                updateState("detection-held-count", new DecimalType(result.held()));
+                updateState("detection-paused", result.synced() ? OnOffType.from(active) : UnDefType.UNDEF);
+            }
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Exception e) {
+            if (valid(token)) {
+                DETECTORS.forEach(id -> updateState(id, UnDefType.UNDEF));
+                org.slf4j.LoggerFactory.getLogger(SpeakingHandler.class).warn(
+                        "Speaking detection unconfirmed for {} ({})", getThing().getUID(),
+                        e.getClass().getSimpleName());
+            }
+        }
+    }
+
     private synchronized void fail(long token, ThingStatusDetail detail) {
         if (running && token == generation) {
+            DETECTORS.forEach(id -> updateState(id, UnDefType.UNDEF));
             CHANNELS.forEach(id -> updateState(id, UnDefType.UNDEF));
             updateStatus(detail);
         }

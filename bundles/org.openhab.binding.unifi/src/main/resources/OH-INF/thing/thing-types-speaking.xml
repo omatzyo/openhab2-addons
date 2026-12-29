@@ -18,6 +18,9 @@
 			<channel id="profile-active" typeId="speaking-profile-active"/>
 			<channel id="in-sync" typeId="speaking-in-sync"/>
 			<channel id="last-refresh" typeId="speaking-last-refresh"/>
+			<channel id="detection-paused" typeId="speaking-detection-paused"/>
+			<channel id="detection-enabled-count" typeId="speaking-detection-enabled-count"/>
+			<channel id="detection-held-count" typeId="speaking-detection-held-count"/>
 		</channels>
 		<config-description>
 			<parameter name="profileId" type="text" required="true">
@@ -39,6 +42,11 @@
 			<parameter name="allowCommands" type="boolean" required="true">
 				<label>Allow Commands</label>
 				<description>Allow pausing and restoring when the command matches the profile</description>
+				<default>false</default>
+			</parameter>
+			<parameter name="manageDetection" type="boolean" required="false">
+				<label>Manage Speaking Detection</label>
+				<description>Follow the confirmed profile for Speaking events on selected cameras when commands are enabled</description>
 				<default>false</default>
 			</parameter>
 		</config-description>
@@ -89,6 +97,24 @@
 		<item-type>DateTime</item-type>
 		<label>Last Refresh</label>
 		<description>Last successful read of notification rules and profiles</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="speaking-detection-paused">
+		<item-type>Switch</item-type>
+		<label>Speaking Detection Paused</label>
+		<description>Pause Speaking events or restore previously enabled detectors for the confirmed profile</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="speaking-detection-enabled-count">
+		<item-type>Number</item-type>
+		<label>Speaking Detectors Enabled</label>
+		<description>Selected cameras currently detecting speech</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="speaking-detection-held-count">
+		<item-type>Number</item-type>
+		<label>Speaking Detectors Held</label>
+		<description>Selected cameras awaiting restoration</description>
 		<state readOnly="true"/>
 	</channel-type>
 </thing:thing-descriptions>

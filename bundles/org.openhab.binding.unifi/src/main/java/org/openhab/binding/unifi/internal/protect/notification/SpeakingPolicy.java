@@ -52,7 +52,7 @@ final class SpeakingPolicy {
                 && Collections.disjoint(this.selected, this.retained));
     }
 
-    private static Set<String> cameras(String list) {
+    static Set<String> cameras(String list) {
         Set<String> result = new TreeSet<>();
         for (String mac : list.split(",", -1)) {
             String key = mac.trim().toUpperCase(Locale.ROOT);

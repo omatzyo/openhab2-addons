@@ -32,7 +32,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Uses the existing UniFi controller for notification-only operations.
+ * Uses the existing UniFi controller for speech notifications and audio detection.
  *
  * @author Joseph Matz - Initial contribution
  */
@@ -58,6 +58,17 @@ final class SpeakingClient {
 
     JsonArray rules() throws Exception {
         return request("GET", ROOT, null);
+    }
+
+    JsonArray cameras() throws Exception {
+        return request("GET", "/proxy/protect/api/bootstrap", null);
+    }
+
+    void detection(String id, JsonObject data) throws Exception {
+        if (!id.matches("[a-f0-9]{24}")) {
+            throw new IllegalArgumentException();
+        }
+        request("PATCH", "/proxy/protect/api/cameras/" + id, data);
     }
 
     void pause(String id, boolean paused) throws Exception {
@@ -103,6 +114,9 @@ final class SpeakingClient {
         }
         if (response.getStatus() / 100 != 2) {
             throw new IOException("Protect HTTP " + response.getStatus());
+        }
+        if ("/proxy/protect/api/bootstrap".equals(path)) {
+            return JsonParser.parseString(response.getContentAsString()).getAsJsonObject().getAsJsonArray("cameras");
         }
         return body == null ? JsonParser.parseString(response.getContentAsString()).getAsJsonArray() : new JsonArray();
     }

@@ -487,7 +487,7 @@ After checking membership and normal delivery, set `allowCommands=true` to permi
 ON pauses the selected individual notifications and limits the shared notification to retained cameras.
 OFF restores the individual notifications and the all-camera scope after that profile disarms.
 A command that disagrees with the current profile cannot change notification settings.
-The Thing leaves recording and detection enabled.
+By default detection settings are unchanged.
 It never changes arming or disarming.
 Before removing the Thing, restore delivery and verify the original settings in Protect.
 
@@ -497,3 +497,21 @@ A partial change leaves `paused` undefined and `in-sync` off.
 The binding reads back after changes and polls once a minute.
 A rule can request a refresh and retry outstanding differences after a connection failure.
 Use confirmed profile events and check freshness before sending commands.
+
+### Speaking event detection
+
+Set `manageDetection=true` to expose Speaking detection state on the selected cameras.
+With `allowCommands=true` the binding also follows the profile during periodic checks and when a matching pause command arrives.
+A refresh only reads state.
+To request immediate reconciliation without changing delivery, send ON to `detection-paused` when the profile is armed or OFF after it disarms.
+A mismatched command cannot override Protect.
+Only previously enabled Speaking detectors are restored.
+The binding keeps a restoration journal in openHAB storage across restarts.
+Leave the Thing, its camera membership and storage intact until the held count returns to zero.
+Use only one owner per camera.
+
+The Number channels `detection-enabled-count` and `detection-held-count` report current Speaking detectors and pending restorations.
+The Switch `detection-paused` is undefined when the result cannot be confirmed.
+Check the camera settings and journal before resolving an unconfirmed write.
+The binding does not resend an unresolved change in the same direction.
+Other audio detections, microphones, recordings, existing events and cameras outside the selected group are left alone.
