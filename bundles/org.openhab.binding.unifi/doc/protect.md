@@ -158,16 +158,33 @@ The NVR bridge provides comprehensive monitoring channels for system health, sto
 
 #### Basic Control & Settings
 
-| Channel ID         | Item Type | RW  | Description                                            | Advanced |
-| ------------------ | --------- | --- | ------------------------------------------------------ | -------- |
-| mic-volume         | Dimmer    | RW  | Microphone volume (0-100)                              | true     |
-| video-mode         | String    | RW  | Camera video mode (`default`, `highFps`, `sport`, ...) | true     |
-| hdr-type           | String    | RW  | HDR mode (`auto`, `on`, `off`)                         | true     |
-| osd-name           | Switch    | RW  | Show name on OSD                                       | true     |
-| osd-date           | Switch    | RW  | Show date on OSD                                       | true     |
-| osd-logo           | Switch    | RW  | Show logo on OSD                                       | true     |
-| led-enabled        | Switch    | RW  | Enable/disable camera status LED                       | true     |
-| active-patrol-slot | Number    | RW  | Active PTZ patrol slot (set 0 to stop)                 | false    |
+| Channel ID         | Item Type | RW  | Description                                               | Advanced |
+| ------------------ | --------- | --- | --------------------------------------------------------- | -------- |
+| mic-volume         | Dimmer    | RW  | Microphone volume (0-100)                                 | true     |
+| video-mode         | String    | RW  | Camera video mode (`default`, `highFps`, `sport`, ...)    | true     |
+| hdr-type           | String    | RW  | HDR mode (`auto`, `on`, `off`)                            | true     |
+| osd-name           | Switch    | RW  | Show name on OSD                                          | true     |
+| osd-date           | Switch    | RW  | Show date on OSD                                          | true     |
+| osd-logo           | Switch    | RW  | Show logo on OSD                                          | true     |
+| led-enabled        | Switch    | RW  | Enable/disable camera status LED                          | true     |
+| privacy-mode       | Switch    | RW  | Enable/disable an openHAB-managed full-frame privacy mask | true     |
+| active-patrol-slot | Number    | RW  | Active PTZ patrol slot (set 0 to stop)                    | false    |
+
+Enabling `privacy-mode` adds a full-frame video mask in Protect.
+The zone name includes a random marker stored on the camera Thing and the zone ID.
+The switch reports ON only when the camera confirms a matching full-frame mask, including after a restart.
+Disabling the switch removes only that mask.
+Renamed or resized zones and older zones named simply `openHAB Privacy Mode` are preserved.
+If you delete and recreate the Thing, it loses the marker. Review any remaining masks in Protect before removing them manually.
+Repeated privacy commands for the same camera are processed in order.
+
+**This channel masks video only.**
+It does not mute the microphone, stop recording, disable the camera, or change infrared illumination or status LEDs.
+Control those settings independently with `mic-enabled`, `recording-mode` (`always`, `motion`, or `never`), `ir-mode`, and `led-enabled`.
+A rule can combine these channels when a particular privacy scenario requires multiple changes.
+For example, a rule can enable the video mask and set `recording-mode` to `never` while leaving the microphone unchanged.
+Turning the video mask off does not restore or override these independent settings, including changes made while the mask was enabled.
+If a rule temporarily changes other settings and needs to restore their previous values across restarts, that rule must persist those values separately.
 
 #### Streaming URLs
 
@@ -410,21 +427,34 @@ Trigger channels (for rules):
 | water-leak         | `door`, `window`, `garage`, `leak`, `none` | Water leak detected  |
 | tamper             | none                                       | Tampering detected   |
 
+### Alarm Security profiles
+
+Scan the NVR for an `armprofile` Thing per external profile.
+This requires an NVR using the external alarm manager and API access to its profiles.
+Each Thing is identified by the profile ID in `deviceId` and polls every three seconds.
+Profile Things on the same NVR share scheduled reads for up to 1.5 seconds.
+Explicit refreshes, pre-command checks and command readbacks always query Protect directly.
+Local alarm manager modes use a different API.
+
+| Channel | Item type | Meaning |
+| --- | --- | --- |
+| state | String | DISARMED, ARMING (exit delay), ARMED, BREACHING (entry delay) or BREACHED |
+| armed | Switch | OFF when disarmed, undefined during exit delay and ON while armed, entering or breached |
+| linked-alarms | Number | Alarm links reported by this profile |
+| has-pin | Switch | Whether a PIN is configured |
+| transition-due | String | Optional timestamp for a pending transition |
+
+Commands are disabled by default.
+Set `allowCommands=true` only if all clients with item access are trusted to disarm the site.
+The armed channel accepts ON and OFF, reads the profile back and never replays failed actions.
+Profiles with a PIN or an unknown PIN setting are read-only.
+Another active profile prevents switching profiles and an empty profile cannot be armed.
+Protect determines how open triggers are treated.
+The public API does not report a per-trigger bypass list.
+
 ## Real-time Media
 
 If enabled in the binding configuration, openHAB will proxy live media using WebRTC which is compatible with the MainUI video widget.
-
-The WebRTC signaling and snapshot endpoints follow openHAB API Security, including **Implicit User Role** and **Trusted Networks**.
-When those settings require authentication, access the widget over HTTPS.
-Signing in to MainUI does not sign you in to the media endpoints.
-If the browser prompts for media credentials, enter an [openHAB API token](https://www.openhab.org/docs/configuration/apitokens.html) as the username and leave the password empty.
-Username and password login requires **Allow Basic Authentication** in **Settings > API Security**.
-
-The media endpoints return HTTP 403 over plain HTTP when credentials are required or supplied.
-This also affects sitemap Image and Video widgets that proxy a plain-HTTP media URL such as `http://127.0.0.1:8080/unifi/media/image/...` when API Security requires authentication for the proxy request.
-
-The local go2rtc RTSP listener is available only on the openHAB host.
-If a client on another host previously used an openHAB URL such as `rtsp://<openhab>:8554/<stream>`, switch it to the camera's NVR-provided RTSPS URL.
 
 ### Stream URLs
 
@@ -731,3 +761,38 @@ slots:
           top: 0px
           width: 100%
 ```
+
+## Intercom Viewer
+
+Scan the Protect NVR for an adopted UA-Intercom-Viewer or create a viewer Thing with its deviceId.
+The NVR account needs viewer access.
+Unsupported settings are undefined.
+A complete read runs every 15 seconds and after each command.
+Enable allowCommands only for trusted controls.
+Commands use integer percentages or ON and OFF for switches.
+The binding sends only the requested field and reports the value read back from Protect.
+
+Set alarmProfileIds to the comma-separated IDs of all alarm profiles on the NVR to guard system-volume commands.
+The guard accepts only armedVolume during armed, entry and breach states or disarmedVolume when every profile is disarmed.
+It rejects commands during exit delay, conflicting profiles or incomplete reads.
+An openHAB rule chooses when to send commands.
+No viewer channel issues an alarm action or modifies the assigned cameras or profiles.
+
+- `system-volume` (Dimmer, read/write) Keypad tones and system sounds.
+- `call-volume` (Dimmer, read/write) Speaker level for intercom calls.
+- `brightness` (Dimmer, read/write) Manual display brightness.
+- `auto-brightness` (Switch, read/write) Use automatic display brightness.
+- `weather` (Switch, read/write) Display weather information on the viewer.
+- `camera-feeds` (Switch, read/write) Show camera feeds already assigned to the viewer.
+- `continuous-monitoring` (Switch, read/write) Continuous monitor mode on the viewer.
+- `connected` (Switch, read-only) Viewer connection reported by Protect.
+- `arm-control` (Switch, read-only) Whether alarm controls are enabled on the viewer.
+- `arm-profile-count` (Number, read-only) Number of alarm profiles assigned to the keypad.
+- `camera-count` (Number, read-only) Number of cameras assigned to the viewer.
+- `firmware` (String, read-only) Installed viewer firmware.
+- `firmware-status` (String, read-only) Firmware update status reported by Protect.
+- `updating` (Switch, read-only) Whether a firmware update is running.
+- `arm-blocked` (Switch, read-only) Whether arm mode blocks device changes.
+- `stream-limit` (Number, read-only) Concurrent streams supported by the viewer.
+- `last-seen` (DateTime, read-only) Time the NVR last saw the viewer.
+- `last-refresh` (DateTime, read-only) Time of the last verified viewer response.

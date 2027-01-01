@@ -45,7 +45,8 @@ public abstract class UniFiProtectAdoptableDevice extends UniFiProtectDevice {
     public UUID guid;
     public Boolean isRestoring;
     public Instant lastDisconnect;
-    public UUID anonymousDeviceId;
+    // Protect can send opaque identifiers as well as UUIDs. Never discard a device over this metadata.
+    public String anonymousDeviceId;
     public WiredConnectionState wiredConnectionState;
     public WifiConnectionState wifiConnectionState;
     public BluetoothConnectionState bluetoothConnectionState;

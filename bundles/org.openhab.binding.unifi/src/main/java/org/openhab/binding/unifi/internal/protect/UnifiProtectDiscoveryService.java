@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.binding.unifi.internal.protect.api.hybrid.UniFiProtectHybridClient;
 import org.openhab.binding.unifi.internal.protect.api.priv.dto.system.Bootstrap;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.Camera;
@@ -37,6 +38,8 @@ import org.osgi.service.component.annotations.ServiceScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.gson.JsonArray;
+
 /**
  * Discovery service for UniFi Access Door things.
  * 
@@ -50,9 +53,12 @@ public class UnifiProtectDiscoveryService extends AbstractThingHandlerDiscoveryS
 
     public UnifiProtectDiscoveryService() {
         super(UnifiProtectNVRHandler.class,
-                Set.of(THING_TYPE_CAMERA, THING_TYPE_LIGHT, THING_TYPE_SENSOR, THING_TYPE_DOORLOCK, THING_TYPE_CHIME,
-                        THING_TYPE_CAMERA_LEGACY, THING_TYPE_LIGHT_LEGACY, THING_TYPE_SENSOR_LEGACY,
-                        THING_TYPE_DOORLOCK_LEGACY, THING_TYPE_CHIME_LEGACY),
+                Set.of(THING_TYPE_FOB, THING_TYPE_FOB_LEGACY, THING_TYPE_SIREN, THING_TYPE_SIREN_LEGACY,
+                        THING_TYPE_LINKSTATION, THING_TYPE_LINKSTATION_LEGACY, THING_TYPE_RADIO,
+                        THING_TYPE_RADIO_LEGACY, THING_TYPE_VIEWER, THING_TYPE_VIEWER_LEGACY, THING_TYPE_ARM_PROFILE,
+                        THING_TYPE_ARM_PROFILE_LEGACY, THING_TYPE_CAMERA, THING_TYPE_LIGHT, THING_TYPE_SENSOR,
+                        THING_TYPE_DOORLOCK, THING_TYPE_CHIME, THING_TYPE_CAMERA_LEGACY, THING_TYPE_LIGHT_LEGACY,
+                        THING_TYPE_SENSOR_LEGACY, THING_TYPE_DOORLOCK_LEGACY, THING_TYPE_CHIME_LEGACY),
                 30, false);
     }
 
@@ -95,11 +101,86 @@ public class UnifiProtectDiscoveryService extends AbstractThingHandlerDiscoveryS
             bootstrap.doorlocks.forEach((id, doorlock) -> {
                 discoverDevice(id, doorlock.name, doorlock.type, THING_TYPE_DOORLOCK, "Doorlock");
             });
+            bootstrap.viewers.forEach((id, viewer) -> {
+                if ("UA-Intercom-Viewer".equals(viewer.type) && viewer.isAdoptedByUs()) {
+                    discoverDevice(id, viewer.name, viewer.type, THING_TYPE_VIEWER, "Intercom Viewer");
+                }
+            });
             bootstrap.chimes.forEach((id, chime) -> {
                 discoverDevice(id, chime.name, chime.type, THING_TYPE_CHIME, "Chime");
             });
         } catch (Exception e) {
             logger.trace("Discovery scan failed", e);
+        }
+        try {
+            for (var value : client.getPrivateClient().apiRequest(HttpMethod.GET, "sirens", null, JsonArray.class)
+                    .get(6, TimeUnit.SECONDS)) {
+                var d = value.getAsJsonObject();
+                if (d.has("isAdopted") && d.get("isAdopted").getAsBoolean()
+                        && (!d.has("isAdoptedByOther") || !d.get("isAdoptedByOther").getAsBoolean())
+                        && "siren".equals(d.get("modelKey").getAsString()))
+                    discoverDevice(d.get("id").getAsString(),
+                            d.has("name") && !d.get("name").isJsonNull() ? d.get("name").getAsString() : null,
+                            d.get("type").getAsString(), THING_TYPE_SIREN, "Siren");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return;
+        } catch (Exception ex) {
+            logger.debug("Optional Siren discovery unavailable");
+        }
+        try {
+            for (var value : client.getPrivateClient().apiRequest(HttpMethod.GET, "linkstations", null, JsonArray.class)
+                    .get(6, TimeUnit.SECONDS)) {
+                var d = value.getAsJsonObject();
+                if (d.has("isAdopted") && d.get("isAdopted").getAsBoolean()
+                        && (!d.has("isAdoptedByOther") || !d.get("isAdoptedByOther").getAsBoolean())
+                        && "linkstation".equals(d.get("modelKey").getAsString()))
+                    discoverDevice(d.get("id").getAsString(),
+                            d.has("name") && !d.get("name").isJsonNull() ? d.get("name").getAsString() : null,
+                            d.get("type").getAsString(), THING_TYPE_LINKSTATION, "Link Station");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return;
+        } catch (Exception ex) {
+            logger.debug("Optional Link Station discovery unavailable");
+        }
+        try {
+            for (var value : client.getPrivateClient().apiRequest(HttpMethod.GET, "bridges", null, JsonArray.class)
+                    .get(6, TimeUnit.SECONDS)) {
+                var d = value.getAsJsonObject();
+                if (d.has("isAdopted") && d.get("isAdopted").getAsBoolean()
+                        && (!d.has("isAdoptedByOther") || !d.get("isAdoptedByOther").getAsBoolean())
+                        && "bridge".equals(d.get("modelKey").getAsString()))
+                    discoverDevice(d.get("id").getAsString(),
+                            d.has("name") && !d.get("name").isJsonNull() ? d.get("name").getAsString() : null,
+                            d.get("type").getAsString(), THING_TYPE_RADIO, "Radio Bridge");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return;
+        } catch (Exception ex) {
+            logger.debug("Optional Radio Bridge discovery unavailable");
+        }
+        try {
+            for (var entry : client.getPublicClient().listFobs()) {
+                var row = entry.getAsJsonObject();
+                if ("fob".equals(row.get("modelKey").getAsString()))
+                    discoverDevice(row.get("id").getAsString(),
+                            row.has("name") && !row.get("name").isJsonNull() ? row.get("name").getAsString() : null,
+                            null, THING_TYPE_FOB, "Keypad or Key Fob");
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            logger.debug("Optional keypad and key fob discovery unavailable");
+        }
+        // External Alarm Security profiles are an optional public API capability.
+        try {
+            for (var profile : client.getPublicClient().listExternalArmProfiles()) {
+                discoverDevice(profile.id(), profile.title(), null, THING_TYPE_ARM_PROFILE, "Alarm Profile");
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            logger.debug("External alarm profile discovery unavailable");
         }
     }
 

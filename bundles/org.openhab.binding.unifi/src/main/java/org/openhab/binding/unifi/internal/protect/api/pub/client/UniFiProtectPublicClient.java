@@ -20,17 +20,21 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -57,6 +61,7 @@ import org.openhab.binding.unifi.internal.protect.api.pub.dto.AssetFileType;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.Camera;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.ChannelQuality;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.Chime;
+import org.openhab.binding.unifi.internal.protect.api.pub.dto.ExternalArmProfile;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.FileSchema;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.GenericError;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.Light;
@@ -84,6 +89,7 @@ import com.google.gson.reflect.TypeToken;
  * Client for the UniFi Protect Integration API.
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Joseph Matz - External alarm profile support
  */
 @NonNullByDefault
 public class UniFiProtectPublicClient implements Closeable {
@@ -94,6 +100,7 @@ public class UniFiProtectPublicClient implements Closeable {
     private final URI baseUri;
     private final Map<String, String> defaultHeaders;
     private final ScheduledExecutorService executorService;
+    private final AtomicReference<@Nullable ProfilePoll> profilePoll = new AtomicReference<>();
     // Simple request throttle: max 7 requests per 1 second
     private static final int MAX_REQUESTS_PER_SECOND = 7;
     private static final long THROTTLE_WINDOW_NS = TimeUnit.SECONDS.toNanos(1);
@@ -136,6 +143,11 @@ public class UniFiProtectPublicClient implements Closeable {
 
     @Override
     public void close() throws IOException {
+        synchronized (alarmLock) {
+            alarmClosed = true;
+            alarmSession = null;
+        }
+        profilePoll.set(null);
         logger.debug("Closing UniFiProtectApiClient");
         IOException failure = null;
         try {
@@ -313,6 +325,60 @@ public class UniFiProtectPublicClient implements Closeable {
         return parseJson(resp, TalkbackSession.class);
     }
 
+    public JsonObject getSiren(String id) throws IOException {
+        if (!id.matches("[A-Za-z0-9_-]+")) {
+            throw new IllegalArgumentException("Invalid siren identifier");
+        }
+        ContentResponse response = sendJson(newRequest(HttpMethod.GET, "/v1/sirens/" + id).timeout(4, TimeUnit.SECONDS),
+                null);
+        ensure2xx(response);
+        return parseJson(response, JsonObject.class);
+    }
+
+    /**
+     * Sends one bounded signal or volume command. Check the originating Thing again after rate limiting.
+     */
+    public boolean controlSiren(String id, String operation, int level, BooleanSupplier current) throws IOException {
+        if (!id.matches("[A-Za-z0-9_-]+")) {
+            throw new IllegalArgumentException("Invalid siren identifier");
+        }
+        String path = "/v1/sirens/" + id;
+        Request request;
+        @Nullable
+        Object body;
+        switch (operation) {
+            case "PLAY":
+                request = newRequest(HttpMethod.POST, path + "/play");
+                body = Map.of("duration", 5);
+                break;
+            case "STOP":
+                request = newRequest(HttpMethod.POST, path + "/stop");
+                body = null;
+                break;
+            case "VOLUME":
+                if (level < 1 || level > 100) {
+                    throw new IllegalArgumentException("Invalid siren volume");
+                }
+                request = newRequest(HttpMethod.PATCH, path);
+                body = Map.of("volume", level);
+                break;
+            default:
+                throw new IllegalArgumentException("Invalid siren operation");
+        }
+        throttleRequest();
+        if (Thread.currentThread().isInterrupted() || !current.getAsBoolean()) {
+            return false;
+        }
+        request.followRedirects(false);
+        request.timeout(4, TimeUnit.SECONDS);
+        ContentResponse response = sendPreparedJson(request, body);
+        int expected = "VOLUME".equals(operation) ? 200 : 204;
+        if (response.getStatus() != expected) {
+            throw new IOException("Unexpected siren response " + response.getStatus());
+        }
+        return true;
+    }
+
     public Sensor getSensor(String id) throws IOException {
         ContentResponse resp = sendJson(newRequest(HttpMethod.GET, "/v1/sensors/" + id), null);
         ensure2xx(resp);
@@ -330,6 +396,110 @@ public class UniFiProtectPublicClient implements Closeable {
         ensure2xx(resp);
         return parseJson(resp, new TypeToken<List<Sensor>>() {
         }.getType());
+    }
+
+    public com.google.gson.JsonArray listFobs() throws IOException {
+        ContentResponse response = sendJson(newRequest(HttpMethod.GET, "/v1/fobs"), null);
+        ensure2xx(response);
+        return parseJson(response, com.google.gson.JsonArray.class);
+    }
+
+    public List<ExternalArmProfile> listExternalArmProfiles() throws IOException {
+        ExternalArmProfile[] profiles = requestExternalArmProfiles(HttpMethod.GET, "", ExternalArmProfile[].class);
+        if (Arrays.stream(profiles).anyMatch(Objects::isNull)
+                || Arrays.stream(profiles).map(ExternalArmProfile::id).distinct().count() != profiles.length) {
+            throw new IOException("Invalid Protect arm profile list");
+        }
+        return List.of(profiles);
+    }
+
+    private record ProfilePoll(long started, CompletableFuture<List<ExternalArmProfile>> result) {
+    }
+
+    /**
+     * Shares one read across profile Things on this NVR. Only scheduled polls may use this snapshot.
+     * Commands, explicit refreshes and command confirmation always contact Protect directly.
+     */
+    public ExternalArmProfile pollExternalArmProfile(String id) throws IOException {
+        ProfilePoll poll;
+        while (true) {
+            ProfilePoll current = profilePoll.get();
+            long now = System.nanoTime();
+            if (current != null && now - current.started() < TimeUnit.MILLISECONDS.toNanos(1500)) {
+                poll = current;
+                break;
+            }
+            ProfilePoll next = new ProfilePoll(now, new CompletableFuture<>());
+            if (profilePoll.compareAndSet(current, next)) {
+                poll = next;
+                try {
+                    poll.result().complete(listExternalArmProfiles());
+                } catch (IOException | RuntimeException e) {
+                    profilePoll.compareAndSet(poll, null);
+                    poll.result().completeExceptionally(e);
+                    throw e;
+                }
+                break;
+            }
+        }
+        try {
+            List<ExternalArmProfile> profiles = poll.result().get(5, TimeUnit.SECONDS);
+            if (!poll.equals(profilePoll.get())) {
+                throw new IOException("Superseded Protect arm profile poll");
+            }
+            return profiles.stream().filter(profile -> id.equals(profile.id())).findFirst()
+                    .orElseThrow(() -> new IOException("Missing Protect arm profile"));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted Protect arm profile poll", e);
+        } catch (ExecutionException | TimeoutException e) {
+            throw new IOException("Failed Protect arm profile poll", e);
+        }
+    }
+
+    public ExternalArmProfile getExternalArmProfile(String id) throws IOException {
+        return externalArmProfile(HttpMethod.GET, id, "");
+    }
+
+    /**
+     * Returns the state reported by Protect, which may still be ARMING during an exit delay.
+     */
+    public ExternalArmProfile armExternalArmProfile(String id) throws IOException {
+        return externalArmProfile(HttpMethod.POST, id, "/actions/arm");
+    }
+
+    public ExternalArmProfile disarmExternalArmProfile(String id) throws IOException {
+        return externalArmProfile(HttpMethod.POST, id, "/actions/disarm");
+    }
+
+    private ExternalArmProfile externalArmProfile(HttpMethod method, String id, String action) throws IOException {
+        if (!id.matches("[A-Za-z0-9_-]+")) {
+            throw new IllegalArgumentException("Invalid Protect arm profile ID");
+        }
+        ExternalArmProfile profile;
+        try {
+            profile = requestExternalArmProfiles(method, "/" + id + action, ExternalArmProfile.class);
+        } finally {
+            profilePoll.set(null);
+        }
+        if (!id.equals(profile.id())) {
+            throw new IOException("Unexpected Protect arm profile ID");
+        }
+        return profile;
+    }
+
+    private <T> T requestExternalArmProfiles(HttpMethod method, String suffix, Class<T> type) throws IOException {
+        Request request = newRequest(method, "/v1/external/arm-profiles" + suffix).followRedirects(false);
+        ContentResponse response = sendJson(request, null);
+        // Alarm responses and error bodies may include sensitive site details. Keep them out of trace logs.
+        if (response.getStatus() != 200) {
+            throw new IOException("Protect arm profile request failed: HTTP " + response.getStatus());
+        }
+        try {
+            return Objects.requireNonNull(gson.fromJson(response.getContentAsString(), type));
+        } catch (RuntimeException e) {
+            throw new IOException("Invalid Protect arm profile response");
+        }
     }
 
     public Nvr getNvr() throws IOException {
@@ -387,6 +557,129 @@ public class UniFiProtectPublicClient implements Closeable {
         }.getType());
     }
 
+    private final Object alarmLock = new Object();
+    private @Nullable Session alarmSession;
+    private boolean alarmStarting;
+    private boolean alarmClosed;
+    private long alarmNextAttempt;
+    private long alarmGeneration;
+    private long alarmSequence;
+    private long alarmActivity;
+    private String reportDevice = "";
+    private long reportTime;
+    private String breachedProfile = "";
+    private long breachedAt;
+
+    /** Monotone change hint and the most recent evidence, never a substitute for a complete device read. */
+    public record AlarmUpdates(boolean connected, long generation, long sequence, long lastActivity, String reporter,
+            long reportedAt, String profile, long breachedAt) {
+        @Override
+        public String toString() {
+            return "AlarmUpdates[connected=" + connected + ", sequence=" + sequence + "]";
+        }
+    }
+
+    /**
+     * Open one filtered subscription on first demand. Socket callbacks never invoke a rule.
+     * Reconnect on a subsequent read after a short backoff, disposing with the owning client.
+     */
+    public AlarmUpdates alarmUpdates() {
+        synchronized (alarmLock) {
+            Session session = alarmSession;
+            boolean live = !alarmClosed && session != null && session.isOpen();
+            if (!live && !alarmStarting && !alarmClosed && System.currentTimeMillis() >= alarmNextAttempt) {
+                alarmStarting = true;
+                long generation = ++alarmGeneration;
+                alarmActivity = reportTime = 0;
+                reportDevice = "";
+                try {
+                    executorService.execute(() -> connectAlarmUpdates(generation));
+                } catch (java.util.concurrent.RejectedExecutionException e) {
+                    alarmStarting = false;
+                }
+            }
+            return new AlarmUpdates(live, alarmGeneration, alarmSequence, alarmActivity, reportDevice, reportTime,
+                    breachedProfile, breachedAt);
+        }
+    }
+
+    private void connectAlarmUpdates(long generation) {
+        String path = "/v1/subscribe/updates?modelKeys=linkStation,sensor,bridge,siren,externalArmProfile";
+        connectWebSocket(path, text -> observeAlarmUpdate(generation, text), () -> {
+        }, (code, reason) -> alarmDisconnected(generation), error -> alarmDisconnected(generation))
+                .whenComplete((session, failure) -> {
+                    synchronized (alarmLock) {
+                        if (generation == alarmGeneration && !alarmClosed) {
+                            alarmStarting = false;
+                            if (failure == null && session != null && session.isOpen()) {
+                                alarmSession = session;
+                                return;
+                            }
+                            alarmNextAttempt = System.currentTimeMillis() + 5000;
+                        }
+                    }
+                    if (session != null && session.isOpen()) {
+                        session.close(1000, "Disposed", Callback.NOOP);
+                    }
+                });
+    }
+
+    private void alarmDisconnected(long generation) {
+        synchronized (alarmLock) {
+            if (generation != alarmGeneration) {
+                return;
+            }
+            alarmGeneration++;
+            alarmStarting = false;
+            alarmSession = null;
+            alarmNextAttempt = System.currentTimeMillis() + 5000;
+        }
+    }
+
+    void observeAlarmUpdate(long generation, String text) {
+        try {
+            JsonObject event = gson.fromJson(text, JsonObject.class);
+            if (event == null || !event.has("item") || !event.get("item").isJsonObject()) {
+                return;
+            }
+            JsonObject row = event.getAsJsonObject("item");
+            String model = row.has("modelKey") ? row.get("modelKey").getAsString() : "";
+            String id = row.has("id") ? row.get("id").getAsString() : "";
+            String state = row.has("state") && !row.get("state").isJsonNull() ? row.get("state").getAsString() : "";
+            boolean update = event.has("type") && "update".equals(event.get("type").getAsString());
+            boolean sensor = "sensor".equals(model);
+            boolean profile = "externalArmProfile".equals(model) || row.has("alarm_ids");
+            boolean change = profile || !update || row.has("state") || row.has("sirenStatus") || row.has("isOpened")
+                    || row.has("isMotionDetected") || row.has("isMountedIncorrectly") || row.has("tamperingDetectedAt")
+                    || row.has("smokeStatus") || row.has("glassBreakTriggeredAt");
+            boolean telemetry = sensor && (row.has("stats") || row.has("isOpened") || row.has("isMotionDetected"));
+            if (row.has("wirelessConnectionState") && row.get("wirelessConnectionState").isJsonObject()) {
+                JsonObject radio = row.getAsJsonObject("wirelessConnectionState");
+                telemetry |= radio.has("signalState") && radio.get("signalState").isJsonObject() && radio.has("bridge");
+            }
+            synchronized (alarmLock) {
+                if (generation != alarmGeneration || alarmClosed) {
+                    return;
+                }
+                alarmActivity = System.currentTimeMillis();
+                if (change) {
+                    alarmSequence++;
+                }
+                if (update && !id.isBlank() && telemetry && (sensor || "siren".equals(model))
+                        && (state.isBlank() || "CONNECTED".equals(state))) {
+                    reportDevice = id;
+                    reportTime = alarmActivity;
+                }
+                if (update && !id.isBlank() && profile && "breached".equalsIgnoreCase(state)) {
+                    breachedProfile = id;
+                    breachedAt = alarmActivity;
+                }
+            }
+        } catch (com.google.gson.JsonParseException | IllegalStateException | UnsupportedOperationException e) {
+            logger.debug("Invalid alarm update ignored");
+        }
+    }
+
     public CompletableFuture<Session> subscribeDevices(Consumer<DeviceAdd> onAdd, Consumer<DeviceUpdate> onUpdate,
             Consumer<DeviceRemove> onRemove, Runnable onOpen, BiConsumer<Integer, String> onClosed,
             Consumer<Throwable> onError) {
@@ -397,6 +690,10 @@ public class UniFiProtectPublicClient implements Closeable {
             JsonObject obj = gson.fromJson(text, JsonObject.class);
             if (obj == null) {
                 logger.trace("WebSocket devices malformed message: {}", text);
+                return;
+            }
+            if (!obj.has("type") || !obj.get("type").isJsonPrimitive() || !obj.has("item")
+                    || !obj.get("item").isJsonObject()) {
                 return;
             }
             String type = obj.get("type").getAsString();
@@ -436,6 +733,10 @@ public class UniFiProtectPublicClient implements Closeable {
             JsonObject obj = gson.fromJson(text, JsonObject.class);
             if (obj == null) {
                 logger.trace("WebSocket events malformed message: {}", text);
+                return;
+            }
+            if (!obj.has("type") || !obj.get("type").isJsonPrimitive() || !obj.has("item")
+                    || !obj.get("item").isJsonObject()) {
                 return;
             }
             String type = obj.get("type").getAsString();
@@ -515,6 +816,10 @@ public class UniFiProtectPublicClient implements Closeable {
 
     private ContentResponse sendJson(Request req, @Nullable Object body) throws IOException {
         throttleRequest();
+        return sendPreparedJson(req, body);
+    }
+
+    private ContentResponse sendPreparedJson(Request req, @Nullable Object body) throws IOException {
         if (body != null) {
             String json = gson.toJson(body);
             req.headers(h -> h.add(HttpHeader.CONTENT_TYPE, "application/json"));
@@ -558,6 +863,7 @@ public class UniFiProtectPublicClient implements Closeable {
                 future.completeExceptionally(new IOException("WebSocket connection failed"));
                 return;
             }
+            session.setIdleTimeout(java.time.Duration.ofMillis(UnifiProtectBindingConstants.WEBSOCKET_IDLE_TIMEOUT_MS));
             this.wsSession = session;
             lastActivityMs = System.currentTimeMillis();
             // A write-only ping does not fail on a half-open socket, so liveness is
@@ -588,7 +894,12 @@ public class UniFiProtectPublicClient implements Closeable {
         public void onWebSocketText(@Nullable String message) {
             lastActivityMs = System.currentTimeMillis();
             if (message != null) {
-                onText.accept(message);
+                try {
+                    onText.accept(message);
+                } catch (com.google.gson.JsonParseException | IllegalStateException | UnsupportedOperationException
+                        | NumberFormatException e) {
+                    logger.warn("Protect ignored malformed WebSocket frame ({})", e.getClass().getSimpleName());
+                }
             }
         }
 
@@ -608,7 +919,9 @@ public class UniFiProtectPublicClient implements Closeable {
                 hb.cancel(true);
                 heartbeatTask = null;
             }
-            onClosed.accept(statusCode, reason != null ? reason : "");
+            if (future.isDone() && !future.isCompletedExceptionally()) {
+                onClosed.accept(statusCode, reason != null ? reason : "");
+            }
         }
 
         @Override
@@ -643,8 +956,9 @@ public class UniFiProtectPublicClient implements Closeable {
                 upgrade.setHeader(h.getKey(), h.getValue());
             }
 
-            future.complete(wsClient
-                    .connect(new WsAdapter(future, wsUri, onText, onOpen, onClosed, onError), wsUri, upgrade).get());
+            future.complete(
+                    wsClient.connect(new WsAdapter(future, wsUri, onText, onOpen, onClosed, onError), wsUri, upgrade)
+                            .orTimeout(12, TimeUnit.SECONDS).get());
         } catch (Exception e) {
             future.completeExceptionally(e);
         }

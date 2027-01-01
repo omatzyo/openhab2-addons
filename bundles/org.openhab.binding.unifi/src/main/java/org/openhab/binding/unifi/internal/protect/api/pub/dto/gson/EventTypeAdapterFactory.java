@@ -80,6 +80,10 @@ public class EventTypeAdapterFactory implements TypeAdapterFactory {
                     case "sensorBatteryLow":
                         return gson.getDelegateAdapter(EventTypeAdapterFactory.this,
                                 TypeToken.get(SensorBatteryLowEvent.class)).fromJsonTree(obj);
+                    case "sensorButtonPressed":
+                        return gson.getDelegateAdapter(EventTypeAdapterFactory.this, TypeToken.get(
+                                org.openhab.binding.unifi.internal.protect.api.pub.dto.events.SensorButtonPressedEvent.class))
+                                .fromJsonTree(obj);
                     case "sensorAlarm":
                         return gson
                                 .getDelegateAdapter(EventTypeAdapterFactory.this, TypeToken.get(SensorAlarmEvent.class))

@@ -15,6 +15,7 @@ package org.openhab.binding.unifi.internal.protect.api.priv.client;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,14 +51,21 @@ import org.openhab.binding.unifi.internal.protect.api.priv.exception.Authenticat
 import org.openhab.binding.unifi.internal.protect.api.priv.exception.BadRequestException;
 import org.openhab.binding.unifi.internal.protect.api.priv.exception.NvrException;
 import org.openhab.binding.unifi.internal.protect.api.priv.exception.ThrottledException;
+import org.openhab.binding.unifi.internal.protect.util.PrivacyZoneHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
 /**
  * Main client for UniFi Protect Private API
  * Provides async operations for all API endpoints
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Joseph Matz - Guarded alarm panel updates
+ * @author Joseph Matz - Serialized privacy-zone updates
  */
 @NonNullByDefault
 public class UniFiProtectPrivateClient {
@@ -79,6 +87,8 @@ public class UniFiProtectPrivateClient {
     private volatile @Nullable ScheduledFuture<?> bootstrapRefreshTask;
     private volatile @Nullable CompletableFuture<Bootstrap> inFlightBootstrapRefresh;
     private @Nullable CompletableFuture<Void> reauthInFlight;
+    private final Map<String, CompletableFuture<Camera>> privacyUpdates = new HashMap<>();
+    private volatile boolean privacyUpdatesClosed;
 
     /**
      * Create a new UniFi Protect private-API client using a session supplied by the parent
@@ -283,6 +293,7 @@ public class UniFiProtectPrivateClient {
 
             try {
                 String url = baseUrl + path;
+                boolean sensitive = path.startsWith("/api/v2/alarms/profiles");
                 Request request = httpClient.newRequest(url).method(method).timeout(DEFAULT_TIMEOUT.toMillis(),
                         TimeUnit.MILLISECONDS);
 
@@ -296,7 +307,7 @@ public class UniFiProtectPrivateClient {
                     request.body(new StringRequestContent(requestBody));
                 }
 
-                if (logger.isTraceEnabled()) {
+                if (!sensitive && logger.isTraceEnabled()) {
                     logger.trace("HTTP Request: {} {}", method, url);
                     if (requestBody != null) {
                         logger.trace("Request Body: {}", requestBody);
@@ -363,7 +374,7 @@ public class UniFiProtectPrivateClient {
 
                             String content = getContentAsString();
 
-                            if (logger.isTraceEnabled()) {
+                            if (!sensitive && logger.isTraceEnabled()) {
                                 logger.trace("HTTP Response: {} {}", status, response.getReason());
                                 if (content != null && !content.isEmpty()) {
                                     logger.trace("Response Body: {}", content);
@@ -377,8 +388,9 @@ public class UniFiProtectPrivateClient {
                                     T parsed = JsonUtil.fromJson(content, responseType);
                                     future.complete(parsed);
                                 } catch (Exception parseEx) {
-                                    logger.debug("Failed to parse response as {}: {}", responseType.getSimpleName(),
-                                            parseEx.getMessage(), parseEx);
+                                    if (!sensitive)
+                                        logger.debug("Failed to parse response as {}: {}", responseType.getSimpleName(),
+                                                parseEx.getMessage(), parseEx);
                                     future.completeExceptionally(parseEx);
                                 }
                             }
@@ -445,6 +457,77 @@ public class UniFiProtectPrivateClient {
      */
     public CompletableFuture<Camera> updateCamera(String cameraId, Object updates) {
         return updateDevice("camera", cameraId, updates, Camera.class);
+    }
+
+    /**
+     * Enable or disable openHAB privacy mode while preserving all existing Protect privacy zones.
+     *
+     * The camera is fetched as raw JSON immediately before the update so fields that are not modeled by the
+     * binding are copied back unchanged.
+     *
+     * @param cameraId The camera ID
+     * @param enabled True to add the openHAB full-frame privacy zone, false to remove it
+     * @param owner Persistent marker of the camera Thing
+     * @return CompletableFuture with updated Camera
+     */
+    public CompletableFuture<Camera> setCameraPrivacyMode(String cameraId, boolean enabled, String owner) {
+        CompletableFuture<Boolean> start = new CompletableFuture<>();
+        CompletableFuture<Camera> update;
+        synchronized (privacyUpdates) {
+            if (privacyUpdatesClosed) {
+                return CompletableFuture.failedFuture(new IllegalStateException("Protect client is closed"));
+            }
+            CompletableFuture<Camera> previous = privacyUpdates.get(cameraId);
+            CompletableFuture<Boolean> ready = previous == null ? CompletableFuture.completedFuture(Boolean.TRUE)
+                    : previous.handle((camera, failure) -> Boolean.TRUE);
+            // Install the entire read-modify-write-read transaction before allowing it to start.
+            update = ready.thenCompose(ignored -> start)
+                    .thenCompose(ignored -> updateCameraPrivacyMode(cameraId, enabled, owner));
+            privacyUpdates.put(cameraId, update);
+        }
+        update.whenComplete((camera, failure) -> {
+            synchronized (privacyUpdates) {
+                privacyUpdates.remove(cameraId, update);
+            }
+        });
+        // Network calls and completion callbacks must not run under the queue lock.
+        start.complete(Boolean.TRUE);
+        // Cancelling a caller's future must not release the next transaction while HTTP is still in flight.
+        return update.copy();
+    }
+
+    private CompletableFuture<Camera> updateCameraPrivacyMode(String cameraId, boolean enabled, String owner) {
+        if (privacyUpdatesClosed) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Protect client is closed"));
+        }
+        return apiRequest(HttpMethod.GET, "cameras/" + cameraId, null, JsonObject.class).thenCompose(cameraJson -> {
+            if (privacyUpdatesClosed) {
+                return CompletableFuture.failedFuture(new IllegalStateException("Protect client is closed"));
+            }
+            JsonElement privacyZonesElement = cameraJson.get("privacyZones");
+            if (privacyZonesElement == null || !privacyZonesElement.isJsonArray()) {
+                return CompletableFuture.failedFuture(
+                        new IllegalStateException("Camera response did not contain a privacyZones array"));
+            }
+            JsonArray privacyZones = privacyZonesElement.getAsJsonArray();
+            JsonArray updatedPrivacyZones = PrivacyZoneHelper.updatePrivacyZones(privacyZones, enabled, owner);
+
+            if (updatedPrivacyZones.equals(privacyZones)) {
+                return CompletableFuture.completedFuture(JsonUtil.getGson().fromJson(cameraJson, Camera.class));
+            }
+
+            return updateCamera(cameraId, Map.of("privacyZones", updatedPrivacyZones)).thenCompose(ignored -> {
+                if (privacyUpdatesClosed) {
+                    return CompletableFuture.failedFuture(new IllegalStateException("Protect client is closed"));
+                }
+                return apiRequest(HttpMethod.GET, "cameras/" + cameraId, null, Camera.class);
+            }).thenApply(camera -> {
+                if (camera.privacyZones == null) {
+                    throw new IllegalStateException("Camera read-back did not contain privacyZones");
+                }
+                return camera;
+            });
+        });
     }
 
     /**
@@ -1251,6 +1334,14 @@ public class UniFiProtectPrivateClient {
     public void close() {
         logger.debug("Closing UniFi Protect client");
 
+        List<CompletableFuture<Camera>> pendingPrivacyUpdates;
+        synchronized (privacyUpdates) {
+            privacyUpdatesClosed = true;
+            pendingPrivacyUpdates = List.copyOf(privacyUpdates.values());
+            privacyUpdates.clear();
+        }
+        pendingPrivacyUpdates.forEach(update -> update.cancel(false));
+
         // Stop periodic bootstrap refresh
         stopPeriodicBootstrapRefresh();
 
@@ -1335,5 +1426,73 @@ public class UniFiProtectPrivateClient {
     public CompletableFuture<@Nullable Void> deleteUserCertificate(String certificateId) {
         return directApiRequest(HttpMethod.DELETE, "/api/userCertificates/" + certificateId + "/status", null,
                 Object.class).thenApply(v -> null);
+    }
+
+    /** Read only the service state, without exposing credentials or account details to consumers. */
+    public CompletableFuture<com.google.gson.JsonArray> getMonitoringIntegrations() {
+        return directApiRequest(HttpMethod.GET, "/api/integrations", null, com.google.gson.JsonArray.class);
+    }
+
+    public CompletableFuture<com.google.gson.JsonArray> getMonitoringProfiles() {
+        return directApiRequest(HttpMethod.GET, "/api/v2/alarms/profiles", null, com.google.gson.JsonArray.class);
+    }
+
+    public CompletableFuture<com.google.gson.JsonArray> getPendingDispatches() {
+        return apiRequest(HttpMethod.GET, "dispatch/pending", null, com.google.gson.JsonArray.class);
+    }
+
+    /** Read one fixed security collection through the existing authenticated session. */
+    public CompletableFuture<com.google.gson.JsonArray> getSecurityDevices(String collection) {
+        if (!java.util.Set.of("sensors", "sirens", "bridges", "linkstations", "viewers").contains(collection)) {
+            throw new IllegalArgumentException("Invalid security collection");
+        }
+        return apiRequest(HttpMethod.GET, collection, null, com.google.gson.JsonArray.class);
+    }
+
+    public CompletableFuture<com.google.gson.JsonArray> getAlarmScopes() {
+        return directApiRequest(HttpMethod.GET, "/api/v2/alarms/protect", null, com.google.gson.JsonArray.class);
+    }
+
+    /**
+     * Sends one panel configuration update on the pinned connection, with no redirects, replay or payload logging.
+     */
+    public CompletableFuture<Boolean> patchAlarmSurface(String path, Map<String, ?> patch, String certificate,
+            java.util.function.BooleanSupplier valid) {
+        boolean profile = path.matches("/api/v2/alarms/profiles/[a-zA-Z0-9_-]+[?]partial=true");
+        if (!(profile ? patch.keySet().equals(java.util.Set.of("arming_interface_ids", "pin_codes"))
+                : path.matches("/proxy/protect/api/(viewers|fobs)/[a-zA-Z0-9_-]+")
+                        && patch.keySet().equals(java.util.Set.of("armControlSettings")))
+                || !certificate.matches("[0-9a-fA-F]{64}") || !baseUrl.startsWith("https://")
+                || !authenticator.isAuthenticated()) {
+            return CompletableFuture.completedFuture(false);
+        }
+        CompletableFuture<Boolean> complete = new CompletableFuture<>();
+        var request = httpClient.newRequest(baseUrl + path).method(HttpMethod.PATCH).followRedirects(false)
+                .timeout(3500, TimeUnit.MILLISECONDS);
+        request.onRequestBegin(req -> {
+            try {
+                var connection = req.getConnection();
+                if (connection != null) {
+                    var ssl = connection.getSslSessionData();
+                    if (ssl != null) {
+                        var cert = ssl.sslSession().getPeerCertificates()[0].getEncoded();
+                        if (java.util.HexFormat.of()
+                                .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(cert))
+                                .equalsIgnoreCase(certificate) && valid.getAsBoolean())
+                            return;
+                    }
+                }
+            } catch (Exception ignored) {
+                // A missing or invalid TLS peer must fail closed.
+            }
+            req.abort(new IllegalStateException("Panel update not authorized"));
+        });
+        authenticator.addAuthHeaders(request);
+        request.headers(headers -> headers.add("Content-Type", "application/json"));
+        request.body(new StringRequestContent(JsonUtil.toJson(patch)));
+        if (!valid.getAsBoolean())
+            return CompletableFuture.completedFuture(false);
+        request.send(result -> complete.complete(result.isSucceeded() && result.getResponse().getStatus() / 100 == 2));
+        return complete;
     }
 }

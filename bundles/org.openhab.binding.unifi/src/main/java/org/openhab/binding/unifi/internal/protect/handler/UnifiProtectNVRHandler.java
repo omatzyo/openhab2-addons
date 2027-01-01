@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.binding.unifi.internal.api.UniFiApiKeyManager;
 import org.openhab.binding.unifi.internal.api.UniFiException;
 import org.openhab.binding.unifi.internal.api.UniFiSession;
@@ -93,12 +94,14 @@ import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 /**
  * Bridge handler for the UniFi Protect NVR.
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Joseph Matz - Alarm panel assignment lifecycle
  * @author Leo Siepel - Wait for controller initialization before accessing shared resources
  */
 @NonNullByDefault
@@ -216,7 +219,10 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
     public void initialize() {
         logger.debug("Initializing NVR");
         shuttingDown = false;
-        privateEventExecutor = Executors.newSingleThreadExecutor(r -> new Thread(r, "OH-unifi-protect-events"));
+        ExecutorService previousExecutor = privateEventExecutor;
+        if (previousExecutor == null || previousExecutor.isShutdown()) {
+            privateEventExecutor = Executors.newSingleThreadExecutor(r -> new Thread(r, "OH-unifi-protect-events"));
+        }
         ensureStaticChannels();
 
         UniFiControllerBridgeHandler parentHandler = getParentHandler();
@@ -332,12 +338,19 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
             }).whenComplete((result, ex) -> {
                 if (ex != null) {
                     logger.debug("Failed to enable Private API WebSocket", ex);
-                    handleInitFailure(ex);
+                    if (!shuttingDown && apiClient.equals(this.apiClient)) {
+                        handleInitFailure(ex);
+                    }
                 }
             });
             reconnectAttempt = 0;
             throttledReconnectAttempt = 0;
             updateNVRStatus();
+            var security = securityTask;
+            if (security != null)
+                security.cancel(false);
+            securityTask = scheduler.scheduleWithFixedDelay(this::requestTelemetry, 3, 15, TimeUnit.SECONDS);
+            startSurfaces(apiClient);
         } catch (Exception e) {
             logger.debug("Initialization failed", e);
             handleInitFailure(e);
@@ -551,6 +564,19 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                 updateProperty(UnifiProtectBindingConstants.PROPERTY_APPLICATION_VERSION, bootstrap.nvr.version);
             }
 
+            // Resolve explicit Alarm Manager camera scopes locally. Do not publish MAC addresses.
+            var zoneKeys = new java.util.HashMap<String, String>();
+            var cameraKeys = new java.util.HashMap<String, String>();
+            bootstrap.cameras.forEach((id, cam) -> {
+                if (cam.mac != null && !cam.mac.isBlank())
+                    cameraKeys.merge(cam.mac, id, (a, b) -> "");
+                cameraKeys.put(id, id);
+                if (cam.smartDetectZones != null
+                        && cam.smartDetectZones.stream().allMatch(z -> z != null && z.id != null))
+                    zoneKeys.put(id, cam.smartDetectZones.stream().map(z -> z.id).sorted().map(String::valueOf)
+                            .collect(java.util.stream.Collectors.joining("/")));
+            });
+            alarmCameras = new CameraIndex(java.util.Map.copyOf(cameraKeys), java.util.Map.copyOf(zoneKeys));
             // Sync cameras from Bootstrap
             bootstrap.cameras.forEach((id, privCamera) -> {
                 UnifiProtectCameraHandler ch = findChildHandler(id, UnifiProtectCameraHandler.class);
@@ -673,21 +699,80 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
         this.reconnectTask = scheduler.schedule(this::initialize, delay, TimeUnit.SECONDS);
     }
 
+    // A public subscription can close while the private API and the alarm
+    // stream are both healthy. Reopen just that subscription first.
+    private final AtomicLong eventGeneration = new AtomicLong();
+    private final AtomicLong deviceGeneration = new AtomicLong();
+
+    boolean isCurrentSubscription(boolean events, long generation) {
+        return !shuttingDown && (events ? eventGeneration : deviceGeneration).get() == generation;
+    }
+
+    void recoverSubscription(UniFiProtectHybridClient client, boolean events, long generation, int code) {
+        AtomicLong counter = events ? eventGeneration : deviceGeneration;
+        if (shuttingDown || !client.equals(apiClient) || !counter.compareAndSet(generation, generation + 1)) {
+            return;
+        }
+        String name = events ? "events" : "devices";
+        logger.info("Protect {} stream closed ({}), resubscribing", name, code);
+        scheduler.schedule(() -> {
+            if (!client.equals(apiClient) || !isCurrentSubscription(events, generation + 1)) {
+                return;
+            }
+            try {
+                if (events) {
+                    connectEventWebSocket(client);
+                } else {
+                    connectDeviceWebSocket(client);
+                }
+                if (client.equals(apiClient) && !shuttingDown) {
+                    logger.info("Protect {} stream restored", name);
+                    if (!events) {
+                        client.getPrivateClient().invalidateBootstrap();
+                        syncDevices();
+                    }
+                }
+            } catch (Exception e) {
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                restartIfCurrent(client);
+            }
+        }, 1, TimeUnit.SECONDS);
+    }
+
+    private synchronized void restartIfCurrent(UniFiProtectHybridClient client) {
+        if (!shuttingDown && client.equals(apiClient)) {
+            logger.warn("Protect stream retries exhausted, reconnecting to recorder");
+            setOfflineAndReconnect(false, null);
+        }
+    }
+
     private void connectEventWebSocket(UniFiProtectHybridClient apiClient)
             throws InterruptedException, ExecutionException {
         for (int attempt = 1; attempt <= WS_CONNECT_MAX_RETRIES; attempt++) {
             try {
+                if (shuttingDown || !apiClient.equals(this.apiClient)) {
+                    return;
+                }
+                long generation = eventGeneration.incrementAndGet();
                 apiClient.getPublicClient().subscribeEvents(add -> {
+                    if (!isCurrentSubscription(true, generation) || add.item == null) {
+                        return;
+                    }
                     logger.debug("Public events WS event add, id={}, type={}", add.item.id, add.item.type);
                     routePublicApiEvent(add.item, WSEventType.ADD);
                 }, update -> {
-                    handleUpdateEvent(update.item);
+                    if (isCurrentSubscription(true, generation) && update.item != null) {
+                        handleUpdateEvent(update.item);
+                    }
                 }, () -> {
-                    updateStatus(ThingStatus.ONLINE);
-                    scheduler.execute(() -> syncDevices());
+                    if (isCurrentSubscription(true, generation) && apiClient.equals(this.apiClient)) {
+                        updateStatus(ThingStatus.ONLINE);
+                        scheduler.execute(() -> syncDevices());
+                    }
                 }, (code, reason) -> {
-                    logger.debug("Event WS closed: {} {}", code, reason);
-                    setOfflineAndReconnect(false, null);
+                    recoverSubscription(apiClient, true, generation, code);
                 }, err -> logger.debug("Event WS error", err)).get();
                 return;
             } catch (ExecutionException e) {
@@ -706,7 +791,14 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
             throws InterruptedException, ExecutionException {
         for (int attempt = 1; attempt <= WS_CONNECT_MAX_RETRIES; attempt++) {
             try {
+                if (shuttingDown || !apiClient.equals(this.apiClient)) {
+                    return;
+                }
+                long generation = deviceGeneration.incrementAndGet();
                 apiClient.getPublicClient().subscribeDevices(add -> {
+                    if (!isCurrentSubscription(false, generation) || add.item == null || add.item.modelKey == null) {
+                        return;
+                    }
                     UnifiProtectDiscoveryService discoveryService = this.discoveryService;
                     if (discoveryService == null) {
                         logger.debug("Discovery service not set");
@@ -730,7 +822,8 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                     }
                 }, update -> {
                     scheduler.execute(() -> {
-                        if (update.item == null || update.item.id == null) {
+                        if (!isCurrentSubscription(false, generation) || update.item == null
+                                || update.item.id == null) {
                             return;
                         }
                         DeviceState state = update.item.state;
@@ -740,7 +833,8 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                     });
                 }, remove -> {
                     scheduler.execute(() -> {
-                        if (remove.item == null || remove.item.id == null) {
+                        if (!isCurrentSubscription(false, generation) || remove.item == null
+                                || remove.item.id == null) {
                             return;
                         }
                         // The cached private bootstrap still contains the device; a sync or child
@@ -754,8 +848,7 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                 }, () -> {
                     // ignore on-open
                 }, (code, reason) -> {
-                    logger.debug("Device WS closed: {} {}", code, reason);
-                    setOfflineAndReconnect(false, null);
+                    recoverSubscription(apiClient, false, generation, code);
                 }, err -> logger.debug("Device WS error", err)).get();
                 return;
             } catch (ExecutionException e) {
@@ -800,6 +893,16 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                 UnifiProtectLightHandler lh = findChildHandler(deviceId, UnifiProtectLightHandler.class);
                 if (lh != null) {
                     lh.handleEvent(event, eventType);
+                }
+                break;
+            }
+            case SENSOR_BUTTON_PRESSED: {
+                if (eventType == WSEventType.ADD && dedupId != null && !dedupId.isBlank()
+                        && event instanceof org.openhab.binding.unifi.internal.protect.api.pub.dto.events.SensorButtonPressedEvent button
+                        && button.metadata != null && button.metadata.button != null) {
+                    var accessory = findChildHandler(deviceId, UnifiProtectAccessoryHandler.class);
+                    if (accessory != null)
+                        accessory.pressed(button.metadata.button.text);
                 }
                 break;
             }
@@ -1056,10 +1159,17 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                         }
                     }
                     break;
+                case SIREN:
+                case LINKSTATION:
+                case BRIDGE:
+                    scheduler.execute(this::requestTelemetry);
+                    break;
                 case SENSOR:
                     UnifiProtectSensorHandler sensorHandler = findChildHandler(deviceId,
                             UnifiProtectSensorHandler.class);
                     if (sensorHandler != null) {
+                        securityEvents.put(deviceId, System.nanoTime());
+                        sensorHandler.observe(update.data, false);
                         Sensor sensor = gson.fromJson(update.data, Sensor.class);
                         if (sensor != null) {
                             logger.trace("Private API sensor real-time update for device {} (action: {})", deviceId,
@@ -1118,15 +1228,220 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
         UniFiProtectHybridClient apiClient = this.apiClient;
         if (apiClient != null) {
             try {
+                this.apiClient = null;
+                eventGeneration.incrementAndGet();
+                deviceGeneration.incrementAndGet();
                 apiClient.close();
             } catch (IOException e) {
                 logger.debug("Error closing API client", e);
             }
-            this.apiClient = null;
+        }
+    }
+
+    private volatile @Nullable ScheduledFuture<?> securityTask;
+    private final java.util.concurrent.atomic.AtomicBoolean readingSecurity = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> securityEvents = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile long lastSecurityRequest;
+    private volatile long lastScopeRead;
+    private volatile long lastMonitoringRead;
+
+    private record CameraIndex(java.util.Map<String, String> keys, java.util.Map<String, String> zones) {
+    }
+
+    private volatile CameraIndex alarmCameras = new CameraIndex(java.util.Map.of(), java.util.Map.of());
+    private static final java.util.Map<String, String> COLLECTIONS = java.util.Map.of("sensor", "sensors", "siren",
+            "sirens", "linkstation", "linkstations", "radio", "bridges", "fob", "fobs");
+
+    static boolean coverageDue(long now, long last, boolean incomplete) {
+        return last == 0 || now - last >= TimeUnit.SECONDS.toNanos(incomplete ? 5 : 60);
+    }
+
+    void requestTelemetry() {
+        UniFiProtectHybridClient api = apiClient;
+        long now = System.nanoTime();
+        if (api == null || shuttingDown || getThing().getStatus() != ThingStatus.ONLINE
+                || now - lastSecurityRequest < TimeUnit.SECONDS.toNanos(2)
+                || !readingSecurity.compareAndSet(false, true))
+            return;
+        lastSecurityRequest = now;
+        java.util.List<CompletableFuture<?>> reads = new java.util.ArrayList<>();
+        try {
+            var children = java.util.List.copyOf(getThing().getThings());
+            // New or reconnected profiles may not have finished loading their
+            // IDs on the first shared read. Retry on the next telemetry pass.
+            boolean scopes = children.stream()
+                    .anyMatch(t -> t.getHandler() instanceof UnifiProtectArmProfileHandler profile
+                            && Boolean.TRUE.equals(t.getConfiguration().get("readCoverage"))
+                            && coverageDue(now, lastScopeRead, profile.needsCoverage(now)));
+            boolean monitoring = coverageDue(now, lastMonitoringRead, false) && children.stream().anyMatch(
+                    t -> t.getHandler() instanceof UnifiProtectArmProfileHandler profile && profile.readsMonitoring());
+            var alarms = scopes || monitoring ? api.getPrivateClient().getAlarmScopes()
+                    : CompletableFuture.completedFuture(new JsonArray());
+            if (monitoring) {
+                lastMonitoringRead = now;
+                var client = api.getPrivateClient();
+                var services = client.getMonitoringIntegrations()
+                        .handle((value, error) -> java.util.Optional.ofNullable(value));
+                var profiles = client.getMonitoringProfiles()
+                        .handle((value, error) -> java.util.Optional.ofNullable(value));
+                var routes = alarms.handle((value, error) -> java.util.Optional.ofNullable(value));
+                var pending = client.getPendingDispatches()
+                        .handle((value, error) -> java.util.Optional.ofNullable(value));
+                reads.add(CompletableFuture.allOf(services, profiles, routes, pending).thenRunAsync(() -> {
+                    if (shuttingDown || !api.equals(apiClient) || getThing().getStatus() != ThingStatus.ONLINE)
+                        return;
+                    var snapshot = new ProtectAlarmDiagnostics.Snapshot(services.join().orElse(null),
+                            profiles.join().orElse(null), routes.join().orElse(null), pending.join().orElse(null));
+                    for (var child : children) {
+                        if (child.getHandler() instanceof UnifiProtectArmProfileHandler profile
+                                && profile.readsMonitoring()) {
+                            profile.monitoring(snapshot);
+                        }
+                    }
+                }, scheduler));
+            }
+            for (var entry : COLLECTIONS.entrySet()) {
+                String group = entry.getKey();
+                String type = group.equals("radio") ? "bridge" : group;
+                var selected = children.stream().filter(t -> group.equals(t.getThingTypeUID().getId())).toList();
+                if (selected.isEmpty() && !(group.equals("sensor") && scopes))
+                    continue;
+                var read = (group.equals("fob") ? CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return api.getPublicClient().listFobs();
+                    } catch (java.io.IOException e) {
+                        throw new java.util.concurrent.CompletionException(e);
+                    }
+                }, scheduler)
+                        : api.getPrivateClient().apiRequest(HttpMethod.GET, entry.getValue(), null, JsonArray.class))
+                        .thenApplyAsync(rows -> ProtectTelemetry.index(rows, type), scheduler);
+                reads.add(read.handleAsync((rows, failure) -> {
+                    if (shuttingDown || !api.equals(apiClient) || getThing().getStatus() != ThingStatus.ONLINE)
+                        return null;
+                    for (Thing child : selected) {
+                        String id = getDeviceId(child);
+                        if (id == null || securityEvents.getOrDefault(id, 0L) > now)
+                            continue;
+                        JsonObject data = rows == null ? null : rows.get(id);
+                        try {
+                            if (child.getHandler() instanceof UnifiProtectSensorHandler sensor)
+                                sensor.observe(data, true);
+                            else if (child.getHandler() instanceof UnifiProtectAccessoryHandler accessory)
+                                accessory.observe(type, data);
+                        } catch (RuntimeException e) {
+                            logger.debug("Invalid {} observation: {}", group, e.getClass().getSimpleName());
+                        }
+                    }
+                    return null;
+                }, scheduler));
+                if (group.equals("sensor") && scopes) {
+                    lastScopeRead = now;
+                    reads.add(read.thenCombineAsync(alarms, (rows, rules) -> {
+                        java.util.Map<String, String> devices = new java.util.HashMap<>();
+                        rows.forEach((id, row) -> {
+                            String mac = ProtectTelemetry.string(row, "mac");
+                            if (!mac.isBlank() && devices.put(mac, id) != null)
+                                throw new IllegalArgumentException("Ambiguous sensor identity");
+                        });
+                        var cameras = alarmCameras;
+                        return new ProtectAlarmDiagnostics.Coverage(devices, rules, rows, cameras.keys(),
+                                cameras.zones());
+                    }, scheduler).handleAsync((pair, error) -> {
+                        if (!shuttingDown && api.equals(apiClient) && getThing().getStatus() == ThingStatus.ONLINE) {
+                            for (var child : children)
+                                if (child.getHandler() instanceof UnifiProtectArmProfileHandler profile
+                                        && Boolean.TRUE.equals(child.getConfiguration().get("readCoverage"))) {
+                                    profile.coverage(pair);
+                                }
+                        }
+                        return null;
+                    }, scheduler));
+                }
+            }
+        } finally {
+            CompletableFuture.allOf(reads.toArray(CompletableFuture<?>[]::new))
+                    .whenComplete((v, e) -> readingSecurity.set(false));
+        }
+    }
+
+    private final ProfileSurfaceController surfaces = new ProfileSurfaceController();
+    private volatile @Nullable ScheduledFuture<?> surfaceTask;
+    private volatile long surfaceGeneration;
+    private volatile java.util.function.Predicate<String> prepareSurface = id -> false;
+
+    /** Verify a managed special profile on the Viewer before a separate arm request. */
+    public boolean prepareAlarmViewer(String id) {
+        return prepareSurface.test(id);
+    }
+
+    private String surfaceSetting(String name) {
+        Object value = getThing().getConfiguration().get(name);
+        return value == null ? "" : value.toString().trim();
+    }
+
+    private void startSurfaces(UniFiProtectHybridClient client) {
+        stopSurfaces();
+        String mode = surfaceSetting("surfaceMode");
+        if (mode.isBlank() || "OFF".equals(mode))
+            return;
+        long token = surfaceGeneration;
+        try {
+            var policy = new ProfileSurfaces.Policy(ProfileSurfaces.Mode.valueOf(mode), surfaceSetting("surfaceViewer"),
+                    ProfileSurfaces.Policy.split(surfaceSetting("surfaceNormal")),
+                    ProfileSurfaces.Policy.split(surfaceSetting("surfaceSpecials")),
+                    ProfileSurfaces.Policy.split(surfaceSetting("surfaceKeypads")),
+                    Boolean.TRUE.equals(getThing().getConfiguration().get("surfaceSharedPin")),
+                    Boolean.TRUE.equals(getThing().getConfiguration().get("surfaceActiveOnly")),
+                    surfaceSetting("surfacePinCredential"));
+            String certificate = surfaceSetting("surfaceCertificate");
+            if (policy.mode() == ProfileSurfaces.Mode.MANAGE && !certificate.matches("[0-9a-fA-F]{64}")) {
+                throw new IllegalArgumentException("Missing controller certificate");
+            }
+            java.util.function.BooleanSupplier current = () -> surfaceGeneration == token && !shuttingDown
+                    && client.equals(apiClient) && getThing().getStatus() == ThingStatus.ONLINE;
+            prepareSurface = id -> surfaces.prepare(client, policy, certificate, current, id);
+            surfaceTask = scheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    if (!current.getAsBoolean())
+                        return;
+                    if (!surfaces.begin(client.getPublicClient().alarmUpdates().sequence()))
+                        return;
+                    String status = surfaces.run(client, policy, certificate, current);
+                    if (current.getAsBoolean())
+                        updateState("surface-status", new StringType(status));
+                } catch (RuntimeException failure) {
+                    if (current.getAsBoolean())
+                        updateState("surface-status", new StringType("RECHECK"));
+                }
+            }, 3, 3, TimeUnit.SECONDS);
+        } catch (IllegalArgumentException invalid) {
+            updateState("surface-status", new StringType("CONFIGURATION_ERROR"));
+        }
+    }
+
+    private void stopSurfaces() {
+        prepareSurface = id -> false;
+        surfaceGeneration++;
+        var old = surfaceTask;
+        if (old != null) {
+            old.cancel(false);
+            surfaceTask = null;
+            if (!shuttingDown)
+                updateState("surface-status", org.openhab.core.types.UnDefType.UNDEF);
         }
     }
 
     private void stopTasks() {
+        stopSurfaces();
+        var security = securityTask;
+        if (security != null) {
+            security.cancel(false);
+            securityTask = null;
+        }
+        securityEvents.clear();
+        lastScopeRead = 0;
+        lastMonitoringRead = 0;
+        alarmCameras = new CameraIndex(java.util.Map.of(), java.util.Map.of());
         stopPollTask();
         stopReconnectTask();
         stopPendingUpdateTasks();

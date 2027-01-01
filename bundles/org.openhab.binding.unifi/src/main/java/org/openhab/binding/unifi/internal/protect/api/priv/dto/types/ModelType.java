@@ -35,6 +35,10 @@ public enum ModelType {
     @SerializedName("chime")
     CHIME("chime", "chimes"),
 
+    @SerializedName("siren")
+    SIREN("siren", "sirens"),
+    @SerializedName("linkstation")
+    LINKSTATION("linkstation", "linkstations"),
     @SerializedName("bridge")
     BRIDGE("bridge", "bridges"),
 
