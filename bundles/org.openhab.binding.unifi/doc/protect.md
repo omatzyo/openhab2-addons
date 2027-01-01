@@ -34,13 +34,17 @@ See [Binding Configuration](#binding-configuration) to enable/disable downloadin
 - `camera`: A Protect camera.
   Channels are added dynamically based on device capabilities (mic, HDR, smart detection, PTZ, etc.).
 - `light`: A Protect Floodlight.
-- `sensor`: A Protect environmental/contact sensor.
+- `sensor` supports contact, leak, environmental, motion, glass break and smoke or CO devices.
+- `siren`, `linkstation` and `radio` report siren, station and radio bridge status.
+- `armprofile` exposes an external Alarm Manager profile.
+- `viewer` supports the Intercom Viewer.
+- `fob` reports key fob and supported keypad events.
 - `doorlock`: A Protect Smart Doorlock.
 - `chime`: A Protect Chime device.
 
 > **Bridge hierarchy.** The `unifi:nvr` bridge is a **child of the shared `unifi:controller` bridge** from the parent `org.openhab.binding.unifi` binding.
 > The NVR thing itself does not carry `hostname` / `username` / `password` — host and credentials come from the parent controller bridge.
-> If you are upgrading from an earlier version of the UniFi Protect Binding, see the [UniFi binding README — Upgrading from earlier UniFi bindings](../org.openhab.binding.unifi/README.md#upgrading-from-earlier-unifi-bindings) section for the reparenting steps.
+> If you are upgrading from an earlier version of the UniFi Protect Binding, see the [UniFi binding README — Upgrading from earlier UniFi bindings](../README.md#upgrading-from-earlier-unifi-bindings) section for the reparenting steps.
 
 ## Discovery
 
@@ -106,9 +110,10 @@ You can disable WebRTC by setting `enableWebRTC` to `false`.
 
 ### `sensor` Configuration
 
-| Name     | Type | Description                            | Required |
-| -------- | ---- | -------------------------------------- | -------- |
-| deviceId | text | Unique device identifier of the sensor | yes      |
+| Name                       | Type    | Description                                                                                                                       | Required |
+| -------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| deviceId                   | text    | Unique device identifier of the sensor                                                                                            | yes      |
+| allowTamperAcknowledgement | boolean | Allow [guarded tamper acknowledgement](alarm.md#acknowledging-retained-tamper) for eligible intrusion sensors. Defaults to false. | no       |
 
 ### `doorlock` Configuration
 
@@ -395,8 +400,8 @@ This delay can be configured via the contact channel configuration through textu
 | alarm-contact       | Contact            | R   | Smoke/CO alarm contact (OPEN = alarming) | false    |
 | water-leak-contact  | Contact            | R   | Water leak contact (OPEN = leak)         | false    |
 | tamper-contact      | Contact            | R   | Tamper contact (OPEN = tampering)        | false    |
-| sensor-tamper-reset | Switch             | W   | Reset tamper status (send ON)            | true     |
-| device-reboot       | Switch             | W   | Reboot device (send ON command)          | true     |
+| acknowledge-tamper  | String             | W   | Acknowledge a verified tamper event      | true     |
+| tamper-result       | String             | R   | Acknowledgement result and timestamp     | true     |
 
 ### Doorlock (`doorlock`)
 
@@ -428,6 +433,9 @@ Trigger channels (for rules):
 | tamper             | none                                       | Tampering detected   |
 
 ### Alarm Security profiles
+
+See [UniFi Protect Alarm](alarm.md) for discovery, sensor coverage, camera associations, professional monitoring, sirens and HA diagnostics.
+For camera masks see [camera channels](#camera-channels) and for speech rules see [Speaking notifications](alarm.md#speaking-notifications).
 
 Scan the NVR for an `armprofile` Thing per external profile.
 This requires an NVR using the external alarm manager and API access to its profiles.

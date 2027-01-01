@@ -2,6 +2,7 @@
 children:
   - ["doc/network", "UniFi Network"]
   - ["doc/protect", "UniFi Protect"]
+  - ["doc/alarm", "UniFi Protect Alarm"]
   - ["doc/access", "UniFi Access"]
 ---
 
@@ -42,6 +43,7 @@ Each family has its own documentation:
 
 - [**UniFi Network**](doc/network.md) — wireless / wired clients, WLANs, PoE ports, access points, sites, vouchers.
 - [**UniFi Protect**](doc/protect.md) — cameras, floodlights, environmental sensors, doorbells, doorlocks, chimes.
+- [**UniFi Protect Alarm**](doc/alarm.md) — alarm profiles, sensors, sirens, Viewer, keypads, SuperLink HA and Speaking.
 - [**UniFi Access**](doc/access.md) — doors, readers, door lock rules, emergency state, access events.
 
 ## Full Example
